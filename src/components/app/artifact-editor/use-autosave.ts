@@ -90,9 +90,6 @@ export function useAutosave({ artifact, draft, replaceDraft, onUpdated, save = u
   const callbacksRef = useRef({ replaceDraft, onUpdated, save, problemOf, idle });
 
   useEffect(() => { draftRef.current = draft; }, [draft]);
-  // Only the person's own changes count as typing: a draft that differs from the base it is now based on. A newer save
-  // taken in (a restore, a caught-up save) moves the base first and the draft onto it after, so it never counts.
-  useEffect(() => { if (hasChanges(draftFrom(baseRef.current), draft)) editedAtRef.current = Date.now(); }, [draft]);
   useEffect(() => { callbacksRef.current = { replaceDraft, onUpdated, save, problemOf, idle }; }, [replaceDraft, onUpdated, save, problemOf, idle]);
   /** Adopts someone else's newer version as the base, merging the draft when that is trivial. */
   /** Makes `theirs` the base with `next` as the draft, and sends `next` again when it still differs from theirs. */
@@ -135,6 +132,11 @@ export function useAutosave({ artifact, draft, replaceDraft, onUpdated, save = u
     baseRef.current = artifact;
     if (hasChanges(mine, outcome.draft)) callbacksRef.current.replaceDraft(outcome.draft, outcome.draft.content !== mine.content);
   }, [artifact]);
+
+  // Only the person's own changes count as typing: a draft that differs from the base it is on. It runs after the
+  // rebase above, so a newer save taken in (a caught-up save, or a restore that moves the draft and the artifact in
+  // the same render) has already become the base and never counts.
+  useEffect(() => { if (hasChanges(draftFrom(baseRef.current), draft)) editedAtRef.current = Date.now(); }, [draft]);
 
   const applyResult = useCallback((result: SaveArtifactResult, base: ArtifactDto) => {
     if (result.success) {
