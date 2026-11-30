@@ -99,6 +99,19 @@ describe("adaptAuthorColors", () => {
     }
   });
 
+  it("should adapt any CSS color name, such as whitesmoke on a dark page and maroon on a light one", () => {
+    const pale = adaptAuthorColors("style X fill:whitesmoke", dark);
+    expect(lightnessOf(valueOf(pale, "fill"))).toBeLessThan(0.4);
+    expect(ratio(valueOf(pale, "color"), valueOf(pale, "fill"))).toBeGreaterThanOrEqual(diagramTextContrast);
+    const deep = adaptAuthorColors("style X fill:Maroon", light);
+    expect(ratio(valueOf(deep, "color"), "#800000")).toBeGreaterThanOrEqual(diagramTextContrast);
+  });
+
+  it("should read the grey spelling of a color name", () => {
+    const adapted = adaptAuthorColors("style X fill:LightGrey", dark);
+    expect(lightnessOf(valueOf(adapted, "fill"))).toBeLessThan(0.45);
+  });
+
   it("should leave other declarations and the rest of the source untouched when it rewrites a statement", () => {
     const adapted = adaptAuthorColors("flowchart TD\n  A --> B\n  style A fill:#ffffff,stroke-width:4px,stroke-dasharray: 5 5;\n  linkStyle 0 stroke:#ff3", dark);
     expect(adapted).toContain("flowchart TD\n  A --> B\n");

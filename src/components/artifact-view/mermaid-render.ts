@@ -63,7 +63,7 @@ function colorClusterTitles(doc: Document, palette: DiagramPalette) {
     const fill = inlineFill.exec(cluster.querySelector(":scope > rect")?.getAttribute("style") ?? "")?.[1];
     const color = fill ? readableTextOn(fill, palette) : null;
     if (!color) continue;
-    for (const text of Array.from(cluster.querySelectorAll(":scope > g.cluster-label text"))) text.setAttribute("style", `fill:${color}`);
+    for (const text of Array.from(cluster.querySelectorAll<SVGElement>(":scope > g.cluster-label text"))) text.style.setProperty("fill", color);
   }
 }
 

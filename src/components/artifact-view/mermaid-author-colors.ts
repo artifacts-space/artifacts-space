@@ -1,5 +1,6 @@
 import { contrastRatio, ensureContrast, formatHex, paintOver, parseColor, relativeLuminance, type Oklch } from "@/lib/themes/color";
 
+import { namedColor } from "./mermaid-color-names";
 import type { DiagramPalette } from "./mermaid-theme";
 
 /**
@@ -18,34 +19,6 @@ export const diagramTextContrast = 4.5;
 /** Colors are written as 8-bit hex, which can cost a few hundredths of a ratio: a color is moved to this much over the minimum. */
 const hexMargin = 0.15;
 
-/** CSS color names agents write in diagrams. Anything else is left as written. */
-const namedColors: Readonly<Record<string, string>> = {
-  white: "#ffffff",
-  black: "#000000",
-  red: "#ff0000",
-  green: "#008000",
-  blue: "#0000ff",
-  yellow: "#ffff00",
-  orange: "#ffa500",
-  purple: "#800080",
-  pink: "#ffc0cb",
-  gray: "#808080",
-  grey: "#808080",
-  lightgray: "#d3d3d3",
-  lightgrey: "#d3d3d3",
-  lightblue: "#add8e6",
-  lightgreen: "#90ee90",
-  lightyellow: "#ffffe0",
-  navy: "#000080",
-  teal: "#008080",
-  gold: "#ffd700",
-  silver: "#c0c0c0",
-  brown: "#a52a2a",
-  beige: "#f5f5dc",
-  ivory: "#fffff0",
-  lavender: "#e6e6fa",
-};
-
 /** One color value: hex, rgb()/hsl() with its commas, or a name. */
 const colorValue = "#[0-9a-f]{3,8}|(?:rgba?|hsla?)\\([^)]*\\)|[a-z]+";
 /** `fill:`, `stroke:`, or `color:` with its value; not `stroke-width:`, `background-color:`, or `fill-opacity:`. */
@@ -59,7 +32,7 @@ const rectStatement = new RegExp(`(^|[;\\n])([ \\t]*rect[ \\t]+)(${colorValue})[
 
 /** A color as the diagram's own parser reads it, or null when it is not one this module knows. */
 function readColor(value: string): Oklch | null {
-  return parseColor(namedColors[value.trim().toLowerCase()] ?? value);
+  return parseColor(namedColor(value) ?? value);
 }
 
 /** Paints `color` over `under` when it is translucent, so every comparison is between opaque colors. */

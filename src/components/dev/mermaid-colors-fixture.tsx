@@ -47,6 +47,12 @@ export const authorColorVariants = `flowchart TD
     V["Plain node"]
   end
   W --> V
+  subgraph G3["Dark subgraph colored by a class"]
+    U["Node in a dark band"]
+  end
+  V --> U
+  classDef band fill:#0f172a,stroke:#38bdf8
+  class G3 band
   classDef warm fill:#ffe4e6,stroke:#be123c
   classDef night fill:#0f172a,stroke:#38bdf8,color:#ffffff
   class G1 warm
