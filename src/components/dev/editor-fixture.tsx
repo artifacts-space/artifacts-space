@@ -26,7 +26,7 @@ import { plainSheetFormat } from "@/lib/sheet-format/rules";
 import { sheetAtLimit } from "@/lib/ui/fixtures/formats";
 import { visibilityCopy, visibilitySentence } from "@/lib/visibility-copy";
 
-import { CanvasCatchUp, type FixtureCatchUp } from "./catch-up-fixture";
+import { PageCatchUp, type FixtureCatchUp } from "./catch-up-fixture";
 import { fixtureFiles, fixturePageFile, memoryPageFilesApi, type FixtureFiles } from "./fixture-page-files";
 import { fixtureMediaUpload, fixtureMediaUrl } from "./fixture-media";
 import { counterPage, dataUi, fixtureArtifact, longJson, longMarkdown, longUi, shortUi, styledUi, type EditorFixtureKind } from "./fixture-content";
@@ -127,7 +127,7 @@ export function EditorFixture({ kind, failingSaves = false, agentSaves = false, 
         </StickyChrome>
         <main className={`mx-auto w-full py-12 sm:py-16 ${pageColumnClass(usesFullWidth(artifact.kind, false))}`}>
           <ConfirmationsProvider initial={[]}>
-            <CanvasCatchUp artifact={artifact} mode={catchUp}>
+            <PageCatchUp artifact={artifact} mode={catchUp}>
             {/* As on the artifact page: the column is the document's drop zone, and here its uploads stay in the tab. */}
             <EditorMediaProvider upload={fixtureMediaUpload} urlFor={fixtureMediaUrl}>
             <div {...dropZoneProps()}>
@@ -149,7 +149,7 @@ export function EditorFixture({ kind, failingSaves = false, agentSaves = false, 
             </PageInlineEditor>
             </div>
             </EditorMediaProvider>
-            </CanvasCatchUp>
+            </PageCatchUp>
           </ConfirmationsProvider>
           <p className="mt-10 text-sm leading-6 text-muted-foreground">Shared from artifacts.space, a shared artifact hub for coding agents.</p>
         </main>

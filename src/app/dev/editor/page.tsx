@@ -51,7 +51,7 @@ async function Fixture({ searchParams }: { searchParams: PageProps<"/dev/editor"
   const { kind, save, catchup, pagehost, doc, as, files, mentions } = await searchParams;
   const markdownFixture = documentFixture(kind, doc, as === "reader");
   if (markdownFixture) return markdownFixture;
-  const fixture = <EditorFixture kind={isFixtureKind(kind) ? kind : "ui"} failingSaves={save === "fail"} agentSaves={save === "agent"} catchUp={catchup === "agent" || catchup === "own-save" ? catchup : null} pageFiles={files === "1"} />;
+  const fixture = <EditorFixture kind={isFixtureKind(kind) ? kind : "ui"} failingSaves={save === "fail"} agentSaves={save === "agent"} catchUp={catchup === "agent" || catchup === "agent-again" || catchup === "own-save" ? catchup : null} pageFiles={files === "1"} />;
   return <FixtureFrame mentions={mentionsMode(mentions)} pageHost={pagehost !== "none"}>{fixture}</FixtureFrame>;
 }
 

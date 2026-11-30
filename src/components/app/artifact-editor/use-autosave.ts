@@ -81,6 +81,8 @@ export function useAutosave({ artifact, draft, replaceDraft, onUpdated, save = u
   const queuedRef = useRef(false);
   /** When the oldest unsaved change was made, and when the last save was sent (ms since the epoch). */
   const pendingSinceRef = useRef<number | null>(null);
+  /** When the person last changed the draft, for catching up: a newer save waits while they type (use-catch-up.tsx). */
+  const editedAtRef = useRef<number | null>(null);
   const lastSaveAtRef = useRef<number | null>(null);
   const pausedRef = useRef(false);
   /** The next save resends a merged or kept draft (see SaveTiming.resend). */
@@ -130,6 +132,11 @@ export function useAutosave({ artifact, draft, replaceDraft, onUpdated, save = u
     baseRef.current = artifact;
     if (hasChanges(mine, outcome.draft)) callbacksRef.current.replaceDraft(outcome.draft, outcome.draft.content !== mine.content);
   }, [artifact]);
+
+  // Only the person's own changes count as typing: a draft that differs from the base it is on. It runs after the
+  // rebase above, so a newer save taken in (a caught-up save, or a restore that moves the draft and the artifact in
+  // the same render) has already become the base and never counts.
+  useEffect(() => { if (hasChanges(draftFrom(baseRef.current), draft)) editedAtRef.current = Date.now(); }, [draft]);
 
   const applyResult = useCallback((result: SaveArtifactResult, base: ArtifactDto) => {
     if (result.success) {
@@ -254,8 +261,9 @@ export function useAutosave({ artifact, draft, replaceDraft, onUpdated, save = u
 
   const retryNow = useCallback(() => { void saveNow(); }, [saveNow]);
   const dismissAgentSaved = useCallback(() => { setAgentSaved(false); }, []);
+  const editedAt = useCallback(() => editedAtRef.current, []);
 
   // A held change undone by hand (the draft is back to the saved version) has nothing left to hold.
   const shown: AutosaveStatus = !dirty && status.kind === "held" ? { kind: "idle" } : status;
-  return { status: shown, dirty, loadTheirs, keepMine, retryNow, agentSaved, dismissAgentSaved };
+  return { status: shown, dirty, loadTheirs, keepMine, retryNow, agentSaved, dismissAgentSaved, editedAt };
 }

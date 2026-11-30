@@ -11,6 +11,7 @@ import type { ArtifactEditorDto, ArtifactHarnessDto } from "@/lib/artifact-types
 import { cn } from "@/lib/utils";
 
 import type { AutosaveStatus } from "./use-autosave";
+import type { CatchUpNoticeState } from "./use-catch-up";
 import { gutterRoom } from "./detail-scroll";
 
 /** The quiet words for a save status: "Saving…", "Saved", or why it is not saved. Null when there is nothing to say. */
@@ -218,9 +219,8 @@ export function AgentSaveNotice({ show, onDismiss, history, className, column }:
 }
 
 interface CatchUpNoticeProps {
-  /** Who changed what, after the editor took a newer save; null shows nothing. */
-  words: string | null;
-  onDismiss: () => void;
+  /** Who changed what, with Dismiss after the editor took a newer save, or Show now while one waits for the person to pause; null shows nothing. */
+  notice: CatchUpNoticeState | null;
   /** Opens History, where the version from before the change is. */
   history?: React.ReactNode;
   className?: string;
@@ -229,19 +229,21 @@ interface CatchUpNoticeProps {
 }
 
 /**
- * Shown after an open canvas or interface took a newer save when its tab
- * came back (use-catch-up.tsx): who saved and what changed. Dismissing it
- * also clears the marks on the changed frames.
+ * Shown after an open artifact took a newer save, as it landed or when its
+ * tab came back (use-catch-up.tsx): who saved and what changed. Dismissing
+ * it also clears the marks on a canvas's changed frames. While the person
+ * types, a newer save waits, and the notice offers it at once (Show now).
  */
-export function CatchUpNotice({ words, onDismiss, history, className, column }: CatchUpNoticeProps) {
-  if (words === null) return null;
+export function CatchUpNotice({ notice, history, className, column }: CatchUpNoticeProps) {
+  if (notice === null) return null;
+  const { words, onDismiss, onShowNow } = notice;
   return (
     <NoticeBand column={column} className={className} slot="catch-up-notice">
       <IconInfoCircle aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <p className="min-w-0 flex-1 text-sm break-words">{words}</p>
       <div className="flex shrink-0 items-center gap-1">
-        {history}
-        <Button variant="ghost" size="sm" onClick={onDismiss}>Dismiss</Button>
+        {onShowNow ? <Button variant="outline" size="sm" onClick={onShowNow}>Show now</Button> : history}
+        {onDismiss ? <Button variant="ghost" size="sm" onClick={onDismiss}>Dismiss</Button> : null}
       </div>
     </NoticeBand>
   );

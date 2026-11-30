@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import { useArtifactDraft, type ArtifactDraft } from "@/components/app/artifact-editor/use-artifact-draft";
 import { useAutosave, type SaveArtifact } from "@/components/app/artifact-editor/use-autosave";
-import { useCatchUp, useCaughtUp, type CaughtUp } from "@/components/app/artifact-editor/use-catch-up";
+import { catchUpNotice, useCatchUp, useCaughtUp, type CaughtUp } from "@/components/app/artifact-editor/use-catch-up";
 import type { SignalEditing } from "@/components/app/artifact-editor/use-editing-signal";
 import { useArtifactHarness } from "@/components/harness/use-artifact-harness";
 import { askToAttach } from "@/components/files/attach-bridge";
@@ -114,11 +114,13 @@ function PageEditControls({ artifact, editor, reviewed, pageFullWidth, save, sig
   const autosave = useAutosave({ artifact, draft: editor.draft, replaceDraft: editor.replace, onUpdated: editor.autosaved, save, signalEditing });
   useLeaveGuard(autosave.dirty || autosave.status.kind === "saving");
   const fullWidth = usePageFullWidth(artifact, pageFullWidth);
-  const { status, dirty, retryNow, loadTheirs, keepMine, agentSaved, dismissAgentSaved } = autosave;
+  const { status, dirty, retryNow, loadTheirs, keepMine, agentSaved, dismissAgentSaved, editedAt } = autosave;
   const { restored, sourceOpen, toggleSource, caughtUp, caughtUpWith, dismissCaughtUp } = editor;
   const ownSaves = useOwnSaves();
   // The person's own cover, icon, or theme save is not news: ask from the newest save this tab made.
-  useCatchUp({ artifact, knownUpdatedAt: ownSaveBase(artifact.updatedAt, ownSaves), stored: true, unsaved: dirty || status.kind === "saving", onCaughtUp: caughtUpWith });
+  // A newer save (an agent's, say) shows as it lands, or when the tab comes back; it waits while the person types.
+  const held = useCatchUp({ artifact, knownUpdatedAt: ownSaveBase(artifact.updatedAt, ownSaves), stored: true, unsaved: dirty || status.kind === "saving", editedAt, onCaughtUp: caughtUpWith });
+  const notice = useMemo(() => catchUpNotice(held, caughtUp, dismissCaughtUp), [held, caughtUp, dismissCaughtUp]);
   const harness = useArtifactHarness(artifact, editor.onUpdated);
   // "Attach file" ("Add files" on a web page) for a format that keeps attachments beside its content; the page's list of attached files answers it (page-attached-files.tsx).
   const attachable = attachesBeside(editor.draft.kind);
@@ -141,10 +143,10 @@ function PageEditControls({ artifact, editor, reviewed, pageFullWidth, save, sig
     save: saveIndicatorFor(status, dirty, retryNow),
     conflict: status.kind === "conflict" ? { status, onLoadTheirs: loadTheirs, onKeepMine: keepMine } : null,
     agentSaved: agentSaved ? { onDismiss: dismissAgentSaved } : null,
-    caughtUp: caughtUp ? { words: caughtUp.words, onDismiss: dismissCaughtUp } : null,
+    caughtUp: notice,
     harness,
     attach,
-  }), [attach, caughtUp, dismissCaughtUp, artifact, ownSaves, reviewed, dirty, restored, sourceOpen, toggleSource, fullWidth, status, retryNow, loadTheirs, keepMine, agentSaved, dismissAgentSaved, harness]);
+  }), [attach, notice, artifact, ownSaves, reviewed, dirty, restored, sourceOpen, toggleSource, fullWidth, status, retryNow, loadTheirs, keepMine, agentSaved, dismissAgentSaved, harness]);
   usePublishPageEditorChrome(chrome);
   return null;
 }

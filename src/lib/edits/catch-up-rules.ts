@@ -3,30 +3,30 @@ import type { FrameChanges } from "@/lib/canvas/frame-changes";
 import type { ChangedBy } from "./edit-conflict-rules";
 
 /*
- * Catching up: an open canvas or interface shows a newer save (an agent's,
- * or the person's own from another tab) when its tab comes back, without a
- * reload. The editor asks the server whether the artifact moved on, on
- * focus and when the tab becomes visible, never on a timer. These are the
- * decisions; the hook is src/components/app/artifact-editor/use-catch-up.ts.
+ * Catching up: an open artifact shows a newer save (an agent's, or the
+ * person's own from another tab) without a reload, in every format. The
+ * editor asks the server whether the artifact moved on when its tab comes
+ * back (focus, or the tab becoming visible) and when the server says a save
+ * landed (src/lib/live), never on a timer. A newer save waits while the
+ * person has unsaved changes (their own save settles it) and while they are
+ * typing (`holdsNewer`). These are the decisions; the hook is
+ * src/components/app/artifact-editor/use-catch-up.tsx.
  */
 
-/** Focus and visibility often arrive together: a second signal this soon after a check is dropped. */
+/** Focus and visibility often arrive together: a second signal this soon after a check is dropped. A save the server announced is never dropped. */
 export const CATCH_UP_GAP_MS = 5000;
 
 /** A check that has not answered after this long no longer blocks the next one (a hung connection, a tab that slept). */
 export const CATCH_UP_STALE_MS = 30_000;
 
 /**
- * The formats that catch up: rendered views, which redraw cleanly. A
- * document holds a caret in text that would move under it, so documents
- * keep to a reload for now.
+ * How long after their last change a person counts as typing. A newer save
+ * that arrives then waits (the notice offers it at once), so the content
+ * never changes under the caret mid-sentence; it shows once they pause.
  */
-export function catchesUp(kind: string): boolean {
-  return kind === "canvas" || kind === "ui";
-}
+export const ACTIVE_EDIT_MS = 15_000;
 
 export interface CatchUpCheck {
-  kind: string;
   /** The artifact is saved: a blank page that was never saved has nothing newer. */
   stored: boolean;
   /** The tab is visible. */
@@ -37,21 +37,41 @@ export interface CatchUpCheck {
   running: boolean;
   /** When the last check started (ms since the epoch), or null. */
   lastStartedAt: number | null;
+  /** The server announced a newer save: the gap after the last check does not apply. */
+  heard?: boolean;
   now: number;
 }
 
 /**
- * Whether a return to the tab starts a check. Never with unsaved changes:
- * a newer save must not replace what the person has typed, and their own
- * save settles it (it goes through over an agent's, or offers the other
- * person's version).
+ * Whether a return to the tab, or an announced save, starts a check. Never
+ * with unsaved changes: a newer save must not replace what the person has
+ * typed, and their own save settles it (it goes through over an agent's, or
+ * offers the other person's version). An announced save that arrives while
+ * a check runs is asked again once that check ends (the hook keeps it).
  */
 export function shouldCatchUp(check: CatchUpCheck): boolean {
-  if (!catchesUp(check.kind) || !check.stored || !check.visible) return false;
-  if (check.unsaved) return false;
+  if (!check.stored || !check.visible || check.unsaved) return false;
   if (check.lastStartedAt === null) return !check.running;
   const waited = check.now - check.lastStartedAt;
-  return check.running ? waited >= CATCH_UP_STALE_MS : waited >= CATCH_UP_GAP_MS;
+  if (check.running) return waited >= CATCH_UP_STALE_MS;
+  return check.heard === true || waited >= CATCH_UP_GAP_MS;
+}
+
+/**
+ * Whether a newer save waits instead of showing: the person changed the
+ * artifact in the last ACTIVE_EDIT_MS in a window that has the focus. A
+ * person who went to another window to ask an agent for a change is not
+ * typing, so the change shows as it lands.
+ */
+export function holdsNewer(input: { editedAt: number | null; focused: boolean; now: number }): boolean {
+  if (!input.focused || input.editedAt === null) return false;
+  return input.now - input.editedAt < ACTIVE_EDIT_MS;
+}
+
+/** When a held save should be asked for again: once the person has paused for ACTIVE_EDIT_MS. */
+export function holdEndsIn(editedAt: number | null, now: number): number {
+  if (editedAt === null) return 0;
+  return Math.max(0, editedAt + ACTIVE_EDIT_MS - now);
 }
 
 /** What the editor held at one moment: which artifact, the newest save of it this tab knows, and whether it has unsaved changes. */
@@ -104,6 +124,18 @@ function canvasWords(who: string, frames: FrameChanges): string {
   return `${who} ${changed}${removed ? `, and ${removed}` : ""}. ${look}`;
 }
 
+/** What the notice calls the artifact. */
+function kindNoun(kind: string): string {
+  if (kind === "ui") return "interface";
+  if (kind === "markdown") return "document";
+  return kind === "canvas" ? "canvas" : "artifact";
+}
+
+/** The notice while a newer save waits for the person to pause typing. */
+export function heldWords(changedBy: ChangedBy | null): string {
+  return `${whoSaved(changedBy)} saved a newer version while you were typing. It shows when you pause.`;
+}
+
 /**
  * The notice a person reads after their open artifact took a newer save:
  * who saved, what changed, and where to look. `frames` is for a canvas.
@@ -111,5 +143,5 @@ function canvasWords(who: string, frames: FrameChanges): string {
 export function catchUpWords(input: { kind: string; changedBy: ChangedBy | null; frames: FrameChanges | null }): string {
   const who = whoSaved(input.changedBy);
   if (input.kind === "canvas" && input.frames) return canvasWords(who, input.frames);
-  return `${who} changed this ${input.kind === "ui" ? "interface" : "artifact"}. This is the new version.`;
+  return `${who} changed this ${kindNoun(input.kind)}. This is the new version.`;
 }

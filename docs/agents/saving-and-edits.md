@@ -1,7 +1,7 @@
 # Concurrent edits and autosave
 
 Part of the agent and contributor guide, [AGENTS.md](../../AGENTS.md), whose
-rules apply here too. Read this before you change any save path, `baseVersion`, edit leases, catch-up, versions, or what an autosave costs.
+rules apply here too. Read this before you change any save path, `baseVersion`, edit leases, catch-up, live saves, versions, or what an autosave costs.
 
 ## Concurrent edits
 
@@ -78,29 +78,66 @@ the UPDATE itself, one statement, never a read-then-write:
   new agent write path for content, title, or format on `writeArtifactSave`.
 - Every result an agent gets after its own save carries the `baseVersion` of
   that save and shows what it wrote (`asSaved`), never a later read.
-- An open canvas or interface catches up with a newer save when its tab comes
-  back (`src/lib/edits/catch-up-rules.ts`, `catchUpAction`, and
-  `src/components/app/artifact-editor/use-catch-up.tsx`). On focus and when
-  the tab becomes visible, never on a timer, the editor asks whether the
-  artifact moved on; a second signal within 5 seconds is dropped. The newer
-  save reaches the editor as a restore does (`onUpdated`, then useAutosave
-  rebases the draft), and a notice says who changed what (`CatchUpNotice`).
-  A canvas marks its changed frames (`ChangedFramesContext`, read by
-  `CanvasFrame`, so the full-screen board marks them too) until the notice is
-  dismissed. Nothing is asked while the editor holds unsaved changes or a
-  save is on its way, and an answer that arrives after the person typed is
-  dropped (`takesAnswer`): their own save settles it, as above. The editor
-  asks from the newest save its tab made (`knownUpdatedAt`), so the person's
-  own cover, icon, or theme save is never reported as news. A check that
-  never answers stops blocking the next one after 30 seconds. Editors only: the action
-  reads through the editable-artifact checks, so a reader of the approved
-  version never gets the latest one. It is on only where a page wrapped its
-  editors in `ServerCatchUp` (`/app`, and the artifact page's `EditSurface`);
-  a fixture uses `CatchUpProvider` (`catch-up-fixture.tsx`,
-  `e2e/catch-up.spec.ts`). Documents and the other formats keep to a reload
-  (`catchesUp`): a caret in text that moves under it needs more care. There
-  is no push channel yet, so a tab that stays in view does not update until
-  it is focused again.
+- An open artifact, in every format, catches up with a newer save as it
+  lands and when its tab comes back (`src/lib/edits/catch-up-rules.ts`,
+  `catchUpAction`, and
+  `src/components/app/artifact-editor/use-catch-up.tsx`). The editor asks
+  whether the artifact moved on on focus, when the tab becomes visible, and
+  when the server says a save landed (Live saves, below), never on a timer;
+  a second focus or visibility signal within 5 seconds is dropped, an
+  announced save never is, and one announced while a check runs is asked
+  about once it ends. The newer save reaches the editor as a restore does
+  (`onUpdated`, then useAutosave rebases the draft and remounts the content
+  editor), and a notice says who changed what (`CatchUpNotice`). A canvas
+  marks its changed frames (`ChangedFramesContext`, read by `CanvasFrame`,
+  so the full-screen board marks them too) until the notice is dismissed.
+  Nothing is asked while the editor holds unsaved changes or a save is on
+  its way, and an answer that arrives after the person typed is dropped
+  (`takesAnswer`): their own save settles it, as above. While the person is
+  typing (`holdsNewer`: a change in the last `ACTIVE_EDIT_MS`, 15 s, in a
+  window that has the focus) a newer save waits, so the content never
+  changes under the caret; the notice says so and offers "Show now", and the
+  editor asks again once they pause (`holdEndsIn`, one timeout from the last
+  change, not a poll). Typing or saving drops the held save, and the save
+  over agents' saves decides as above. Someone who went to another window to
+  ask an agent for a change is not typing, so the change shows as it lands.
+  The editor asks from the newest save its tab made (`knownUpdatedAt`), so
+  the person's own cover, icon, or theme save is never reported as news. A
+  check that never answers stops blocking the next one after 30 seconds.
+  Editors only: the action reads through the editable-artifact checks, so a
+  reader of the approved version never gets the latest one. It is on only
+  where a page wrapped its editors in `ServerCatchUp` (`/app`, and the
+  artifact page's `EditSurface`); a fixture uses `CatchUpProvider`
+  (`catch-up-fixture.tsx`, `e2e/catch-up.spec.ts`), which may pass a
+  stand-in `listen`.
+
+## Live saves
+
+Every save announces itself as it commits: a trigger on `artifact`
+(`drizzle/0052_artifact_save_notify.sql`) runs `pg_notify` on the
+`artifact_saved` channel whenever `updated_at` moves, which every write path
+does, so no save path calls anything and the save's statement count does
+not change. The payload is the internal id and the save time only.
+
+- One LISTEN connection per server instance (`src/lib/live/save-listener.ts`),
+  opened for the first stream and closed with the last, hands each save to
+  the streams of that artifact. LISTEN needs a session, which a transaction
+  pooler does not keep: it uses `DATABASE_URL_UNPOOLED`, or the pooled URL
+  with Neon's `-pooler` taken out (`listenDatabaseUrl`). A lost connection
+  ends every stream on it.
+- `GET /api/artifacts/<publicId>/saves` is a server-sent event stream for
+  someone who may edit the artifact (`getEditableArtifactMeta`): 401 signed
+  out, 429 over `liveSaves`, and the same 404 for an artifact they may not
+  edit as for one that does not exist. It sends `retry`, starts listening,
+  then sends `ready` with the newest save time, so a save made while the
+  browser reconnected is never missed, then `saved` for each save. Only save
+  times go out; the editor reads the content through `catchUpAction`'s own
+  edit check. A person who loses access keeps hearing save times, never
+  content, until the stream ends.
+- The stream ends itself after `LIVE_STREAM_MS` (270 s), inside the route's
+  `maxDuration` (300 s), and the browser's EventSource opens it again; a
+  refusal closes it for good. The editor holds it open only while the tab
+  is visible (`useSaveStream`), and a tab that comes back asks anyway.
 
 ## What an autosave costs
 

@@ -216,8 +216,8 @@ export function ArtifactEditor({ artifact, origin, canShare, canDelete, team, se
   const column = previewColumnClass(fullWidthShown);
   const unsaved = autosave.dirty || saving;
   useLeaveGuard(unsaved);
-  // A canvas or interface takes a newer save (an agent's, say) when the tab comes back, and says who changed what.
-  const catchUp = useEditorCatchUp({ artifact, stored: !page.blank, unsaved, onUpdated });
+  // A newer save (an agent's, say) shows as it lands, or when the tab comes back, and says who changed what; it waits while the person types.
+  const catchUp = useEditorCatchUp({ artifact, stored: !page.blank, unsaved, editedAt: autosave.editedAt, onUpdated });
   const noticeHistory = <VersionHistory publicId={artifact.publicId} title={artifact.title} updatedAt={artifact.updatedAt} reviewed={shared} files={artifact.files} hasUnsavedChanges={autosave.dirty} onRestored={(restored) => { reset(restored); onUpdated(restored); }} trigger={openHistoryButton} />;
 
   // A format that keeps attachments beside its content: "Attach file" in the More menu, and a file dropped anywhere on the page. The New artifact pane takes drops its own way.
@@ -279,7 +279,7 @@ export function ArtifactEditor({ artifact, origin, canShare, canDelete, team, se
             <PinnedInPane theme={theme} slot="detail-notices">
               <ConflictNotice status={autosave.status} onLoadTheirs={autosave.loadTheirs} onKeepMine={autosave.keepMine} column={column} />
               <AgentSaveNotice show={autosave.agentSaved} onDismiss={autosave.dismissAgentSaved} column={column} history={noticeHistory} />
-              <CatchUpNotice words={catchUp.words} onDismiss={catchUp.dismiss} column={column} history={noticeHistory} />
+              <CatchUpNotice notice={catchUp.notice} column={column} history={noticeHistory} />
             </PinnedInPane>
           </PinnedInPane>
         </PaneHead>
