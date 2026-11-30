@@ -190,6 +190,9 @@ export function MermaidBlockView({ node, updateAttributes, editor, getPos }: Rea
               ref={scopeRef}
               contentEditable={false}
               data-diagram-pane=""
+              // The drawing is an image whose address is the whole SVG. Dragged, even a few pixels on a click, the browser
+              // drops that address into the source as text, which breaks the diagram and holds the source open.
+              onDragStart={(event) => { event.preventDefault(); }}
               className={cn("min-w-0 bg-card select-none", sides.diagram)}
             >
               <DiagramPane code={preview} state={state} editable={editable} sourceShown={layout === "both"} />
