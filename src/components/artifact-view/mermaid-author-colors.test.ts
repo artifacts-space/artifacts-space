@@ -107,6 +107,15 @@ describe("adaptAuthorColors", () => {
     expect(ratio(valueOf(deep, "color"), "#800000")).toBeGreaterThanOrEqual(diagramTextContrast);
   });
 
+  it("should leave a word that is an object property name as written instead of throwing", () => {
+    for (const word of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+      const source = `style A fill:${word},stroke:#ffffff`;
+      expect(() => adaptAuthorColors(source, dark)).not.toThrow();
+      expect(adaptAuthorColors(source, dark)).toContain(`fill:${word}`);
+      expect(readableTextOn(word, dark)).toBeNull();
+    }
+  });
+
   it("should read the grey spelling of a color name", () => {
     const adapted = adaptAuthorColors("style X fill:LightGrey", dark);
     expect(lightnessOf(valueOf(adapted, "fill"))).toBeLessThan(0.45);

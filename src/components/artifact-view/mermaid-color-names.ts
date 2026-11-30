@@ -150,5 +150,7 @@ const cssColorNames: Readonly<Record<string, string>> = {
 
 /** The hex value of a CSS color name in any case, or null when it is not one. */
 export function namedColor(name: string): string | null {
-  return cssColorNames[name.trim().toLowerCase().replace("grey", "gray")] ?? null;
+  const key = name.trim().toLowerCase().replace("grey", "gray");
+  // Own keys only: `constructor` or `__proto__` in a diagram must not find an inherited member.
+  return Object.hasOwn(cssColorNames, key) ? (cssColorNames[key] ?? null) : null;
 }
