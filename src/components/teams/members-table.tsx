@@ -1,7 +1,7 @@
 import type { TeamAgentView } from "@/lib/agents/queries";
 import { can } from "@/lib/teams/capability-rules";
 import type { RemovalFacts } from "@/lib/teams/departure-rules";
-import { invitationRowActions, memberRowControls, type RoleOption } from "@/lib/teams/member-row-rules";
+import { invitationRowActions, managesInvitations, memberRowControls, roleGrant, type RoleOption } from "@/lib/teams/member-row-rules";
 import type { PendingInvitationView, TeamMemberView, TeamMembership } from "@/lib/teams/queries";
 import { inviteProblem } from "@/lib/teams/role-admin-rules";
 import { assignableRoles } from "@/lib/teams/roles";
@@ -65,11 +65,10 @@ function HeaderActions({ teamId, inviteRoles, canAddAgents }: { teamId: string; 
 export function MembersTable({ viewer, members, agents, invitations, roles, origin, removals }: MembersTableProps) {
   const ownerCount = members.filter((member) => member.roleKey === "owner").length;
   const shared = !viewer.personal && viewer.kind === "person";
-  const canInvite = shared && can(viewer, "members.invite");
+  const canInvite = managesInvitations(viewer);
   const canAddAgents = shared && can(viewer, "agents.manage");
-  const grantFor = (key: string) => roles.find((role) => role.key === key) ?? { key, capabilities: [] };
   const inviteRoles = canInvite
-    ? assignableRoles.filter((key) => inviteProblem(viewer, grantFor(key)) === null).map((key) => ({ role: key, hint: roleHint(grantFor(key).capabilities) }))
+    ? assignableRoles.filter((key) => inviteProblem(viewer, roleGrant(roles, key)) === null).map((key) => ({ role: key, hint: roleHint(roleGrant(roles, key).capabilities) }))
     : [];
   return (
     <Section title="Members" description={description(viewer.personal, canInvite)} action={HeaderActions({ teamId: viewer.id, inviteRoles, canAddAgents })}>

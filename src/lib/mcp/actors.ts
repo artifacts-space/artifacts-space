@@ -50,12 +50,15 @@ export type McpActors = ReadonlyMap<string, McpActor>;
  * The actors for these user ids as the caller may see them, in two queries
  * that run together: the actors, and which of them are the caller's
  * teammates. Ids of people and agents who are gone are missing.
+ * `namedAnyway` are ids whose name the web shows this caller outside a
+ * team (whoever invited them, on the invitation notice); they must be
+ * among `userIds`.
  */
-export async function loadMcpActors(callerId: string, userIds: readonly (string | null | undefined)[]): Promise<McpActors> {
+export async function loadMcpActors(callerId: string, userIds: readonly (string | null | undefined)[], namedAnyway: ReadonlySet<string> = new Set()): Promise<McpActors> {
   const ids = [...new Set(userIds.filter((userId): userId is string => typeof userId === "string" && userId !== ""))];
   if (ids.length === 0) return new Map();
   const [actors, teammates] = await Promise.all([loadActors(ids), teammatesAmong(callerId, ids)]);
-  return new Map([...actors].map(([userId, actor]) => [userId, toMcpActor(actorFacts(actor), teammates.has(userId))]));
+  return new Map([...actors].map(([userId, actor]) => [userId, toMcpActor(actorFacts(actor), teammates.has(userId) || namedAnyway.has(userId))]));
 }
 
 /** One actor from the map, or null when the id is unset or they are gone. */

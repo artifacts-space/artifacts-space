@@ -67,6 +67,10 @@ export function managesInvitations(viewer: TeamActor & { personal: boolean }): b
  */
 export function invitationRowActions(viewer: TeamActor & { personal: boolean }, role: TeamRole, roles: readonly RoleGrant[]): InvitationRowActions {
   if (!managesInvitations(viewer)) return { resend: false, cancel: false };
-  const grant = roles.find((item) => item.key === role) ?? { key: role, capabilities: [] };
-  return { resend: resendableRole(role) !== null && inviteProblem(viewer, grant) === null, cancel: true };
+  return { resend: resendableRole(role) !== null && inviteProblem(viewer, roleGrant(roles, role)) === null, cancel: true };
+}
+
+/** A role's grant from the team's roles; a role missing from them grants nothing. */
+export function roleGrant(roles: readonly RoleGrant[], key: string): RoleGrant {
+  return roles.find((item) => item.key === key) ?? { key, capabilities: [] };
 }

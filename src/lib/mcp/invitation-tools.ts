@@ -1,17 +1,15 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ZodError } from "zod";
 
-import { loadActors } from "@/lib/agents/queries";
 import type { McpAccess } from "@/lib/oauth/scopes";
 import { siteUrl } from "@/lib/site-origin";
 import type { InviteeNotice } from "@/lib/teams/invitation-rules";
 import { invitationRowActions, managesInvitations } from "@/lib/teams/member-row-rules";
 import { listInvitationsForViewer, listPendingInvitationsByTeam, listTeamAccessForUser, type InvitationForInvitee, type PendingInvitationDetail, type TeamAccess } from "@/lib/teams/queries";
 import { teamTabHref } from "@/lib/teams/team-tabs-rules";
-import { teammatesAmong } from "@/lib/teams/teammates";
 import { UserFacingError } from "@/lib/user-facing-error";
 
-import { actorFacts, actorOf, listPeople, shortActor, toMcpActor, type McpActor, type McpActors } from "./actors";
+import { actorOf, listPeople, loadMcpActors, shortActor, type McpActor, type McpActors } from "./actors";
 import { gateTools, type ToolServer } from "./tool-access";
 
 /*
@@ -65,19 +63,6 @@ function toMcpTeamInvitation(invitation: PendingInvitationDetail, access: TeamAc
   };
 }
 
-/**
- * Everyone the result names, looked up in two queries whatever the number of
- * rows. A name shows for the caller's teammates (`teammatesAmong`), and for
- * whoever invited the caller to a team, as the notice shows it to them.
- */
-async function loadInviters(callerId: string, inviteeInviters: readonly string[], teamInviters: readonly string[]): Promise<McpActors> {
-  const ids = [...new Set([...inviteeInviters, ...teamInviters])];
-  if (ids.length === 0) return new Map();
-  const namedOnNotice = new Set(inviteeInviters);
-  const [actors, teammates] = await Promise.all([loadActors(ids), teammatesAmong(callerId, teamInviters)]);
-  return new Map([...actors].map(([userId, actor]) => [userId, toMcpActor(actorFacts(actor), teammates.has(userId) || namedOnNotice.has(userId))]));
-}
-
 /** The teams whose unanswered invitations the caller manages, each with its rows: two queries for all of them. */
 async function managedTeams(callerId: string) {
   const managed = (await listTeamAccessForUser(callerId)).filter((access) => managesInvitations(access.membership));
@@ -93,7 +78,9 @@ export async function invitationsListResult(callerId: string) {
   const [notice, teams] = await Promise.all([listInvitationsForViewer(callerId), managedTeams(callerId)]);
   const inviteeInviters = notice.kind === "open" ? notice.invitations.map((invitation) => invitation.inviterId) : [];
   const teamInviters = teams.flatMap((entry) => entry.invitations.map((invitation) => invitation.inviterId));
-  const actors = await loadInviters(callerId, inviteeInviters, teamInviters);
+  // Everyone named, in two queries whatever the number of rows. A name shows for the caller's teammates, and for
+  // whoever invited the caller to a team even when they share no team: the notice shows the caller that name.
+  const actors = await loadMcpActors(callerId, [...inviteeInviters, ...teamInviters], new Set(inviteeInviters));
   const invitedYou = toMcpInvitedYou(notice, actors);
   const listed = teams.map(({ access, invitations }) => ({
     slug: access.membership.slug,
