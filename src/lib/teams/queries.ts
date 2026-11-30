@@ -299,14 +299,27 @@ export function viewerInvitationsQuery(db: Pick<ReturnType<typeof getDb>, "selec
 }
 
 /**
- * What the signed-in viewer is told about invitations waiting for their
- * account's address (`inviteeNotice`): the open ones to join or decline,
- * only once the address is confirmed; before that, only that something is
- * waiting, with no team details. Pass the session's user.
+ * What a viewer with this address is told about the invitations waiting
+ * for it (`inviteeNotice`): the open ones to join or decline, only once the
+ * address is confirmed; before that, only that something is waiting, with
+ * no team details. `listInvitationsForViewer` passes the stored address.
  */
-export async function listInvitationsForViewer(viewer: { id: string; email: string; emailVerified: boolean }): Promise<InviteeNotice<InvitationForInvitee>> {
+export async function inviteeNoticeFor(viewer: { id: string; email: string; emailVerified: boolean }): Promise<InviteeNotice<InvitationForInvitee>> {
   const rows = await viewerInvitationsQuery(getDb(), viewer);
   return inviteeNotice(rows.map(toInviteeView), viewer);
+}
+
+/**
+ * The invitee notice for a signed-in user, from their stored address and
+ * whether it is confirmed. Read from `user`, not the session: the session
+ * cookie keeps user fields for up to 5 minutes, and someone who just
+ * confirmed their address on another device should see their invitation
+ * at once.
+ */
+export async function listInvitationsForViewer(userId: string): Promise<InviteeNotice<InvitationForInvitee>> {
+  const [row] = await getDb().select({ email: user.email, emailVerified: user.emailVerified }).from(user).where(eq(user.id, userId)).limit(1);
+  if (!row) return { kind: "none" };
+  return inviteeNoticeFor({ id: userId, ...row });
 }
 
 /** One open invitation, only when it is addressed to this email address. */

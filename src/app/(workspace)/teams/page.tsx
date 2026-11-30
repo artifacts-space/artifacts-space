@@ -20,7 +20,7 @@ export default async function TeamsPage() {
   const session = await getSession();
   if (!session) redirect("/sign-in");
   // Team details only for the confirmed owner of the invited address (inviteeNotice); an unconfirmed account is told to confirm it.
-  const [teams, invitations] = await Promise.all([listTeamsForUser(session.user.id), listInvitationsForViewer(session.user)]);
+  const [teams, invitations] = await Promise.all([listTeamsForUser(session.user.id), listInvitationsForViewer(session.user.id)]);
   const counts = await countMembers(teams.map((team) => team.id));
 
   return (

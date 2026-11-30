@@ -142,5 +142,7 @@ export const teamInvitation = pgTable(
   (table) => [
     index("team_invitation_team_idx").on(table.teamId),
     index("team_invitation_email_idx").on(table.email),
+    // Every invitation read by address matches it ignoring case (the workspace's notice on each load).
+    index("team_invitation_email_lower_idx").on(sql`lower(${table.email})`),
   ],
 );

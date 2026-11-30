@@ -1,5 +1,5 @@
 {
-  "id": "11ef326b-b72b-4ea3-ac58-c2aeb04ae760",
+  "id": "33aec2a6-6b01-45de-88b1-48b996103a03",
   "prevId": "032fb98e-ab34-4eff-b3d1-2d091d30c8b5",
   "version": "7",
   "dialect": "postgresql",
@@ -3074,6 +3074,21 @@
               "expression": "email",
               "isExpression": false,
               "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "team_invitation_email_lower_idx": {
+          "name": "team_invitation_email_lower_idx",
+          "columns": [
+            {
+              "expression": "lower(\"email\")",
+              "asc": true,
+              "isExpression": true,
               "nulls": "last"
             }
           ],

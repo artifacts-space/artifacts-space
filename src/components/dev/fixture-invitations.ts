@@ -5,12 +5,17 @@ const fixtureInvitation = (id: string, teamName: string, inviterName: string, ro
 
 /**
  * Team invitations waiting for the /dev/workspace viewer, by `?invited=`:
- * two open ones (`open`), one for an unconfirmed address (`verify`), or
- * none. Join and Decline are the real buttons; the fixture's tests never
- * press them (invite-flow-db.spec.ts does, against a database).
+ * two open ones (`open`), five (`many`, more than the workspace lists),
+ * one for an unconfirmed address (`verify`), or none. Join and Decline are
+ * the real buttons; the fixture's tests never press them
+ * (invite-flow-db.spec.ts does, against a database).
  */
 export function fixtureInvitations(invited: string | string[] | undefined): InviteeInvitations {
   if (invited === "verify") return { kind: "verify", email: "fixture@example.com" };
+  if (invited === "many") {
+    const teams = ["Atlas", "Birch", "Cedar", "Delta", "Ember"];
+    return { kind: "open", invitations: teams.map((name, index) => fixtureInvitation(`fixture-invite-${String(index)}`, name, "Dana Reyes", "member")) };
+  }
   if (invited !== "open") return { kind: "none" };
   return {
     kind: "open",

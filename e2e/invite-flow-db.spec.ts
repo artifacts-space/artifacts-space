@@ -309,14 +309,13 @@ test("should decline a waiting invitation from the workspace and stay there", as
   expect((await invitationState(invitationId)).status).toBe("rejected");
 });
 
-test("should tell an account with an unconfirmed address to confirm it, and name no team, on the workspace and the teams page", async ({ page, context }) => {
+test("should tell an account with an unconfirmed address to confirm it, and name no team, on the workspace and the teams page", async ({ page }) => {
   const devId = await signInAsDev(page);
   const { ownerId, team, teamName } = await teamOwnedBySomeoneElse();
   const invitationId = await seedInvitation({ teamId: team.id, inviterId: ownerId, email: devEmail });
   await setEmailVerified(devId, false);
   try {
-    // The session cookie keeps the user for 5 minutes; without it the server reads the address's state again.
-    await context.clearCookies({ name: /session_data/ });
+    // The notice reads the stored address's state, not the session cookie, which keeps the user for 5 minutes.
     for (const path of ["/app", "/teams"]) {
       await page.goto(path);
       const notice = page.locator("[data-slot=invitation-notice]");
@@ -329,7 +328,6 @@ test("should tell an account with an unconfirmed address to confirm it, and name
   } finally {
     await setEmailVerified(devId, true);
     await cancelTestInvitation(invitationId);
-    await context.clearCookies({ name: /session_data/ });
   }
 });
 

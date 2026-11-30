@@ -69,6 +69,15 @@ test("should ask an unconfirmed address to confirm it and name no team", async (
   expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
 });
 
+test("should list the first three invitations on the workspace and link to the teams page for the rest", async ({ page }) => {
+  await page.goto("/dev/workspace?invited=many");
+  await expect(notice(page).getByRole("heading", { level: 2, name: "5 teams invited you" })).toBeVisible();
+  await expect(notice(page).getByRole("listitem")).toHaveCount(3);
+  await expect(notice(page).getByRole("group", { name: "Invitation to Delta" })).toHaveCount(0);
+  await expect(notice(page).getByRole("link", { name: "See 2 more invitations" })).toHaveAttribute("href", "/teams");
+  await expectNoAxeViolations(notice(page));
+});
+
 test("should show no notice when no invitation waits", async ({ page }) => {
   await page.goto("/dev/workspace");
   await expect(page.getByRole("region", { name: "Content" })).toBeVisible();

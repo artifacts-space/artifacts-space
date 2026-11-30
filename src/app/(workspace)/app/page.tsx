@@ -72,9 +72,9 @@ async function welcomeFor(userId: string, scopeTeam: ShareTeam | null): Promise<
  * where everyone lands after signing in. A failed read shows none: the
  * workspace still opens, and the teams page lists them too.
  */
-async function invitationsFor(viewer: { id: string; email: string; emailVerified: boolean }): Promise<InviteeNotice<InvitationForInvitee>> {
+async function invitationsFor(userId: string): Promise<InviteeNotice<InvitationForInvitee>> {
   try {
-    return await listInvitationsForViewer(viewer);
+    return await listInvitationsForViewer(userId);
   } catch (error) {
     console.error("[app] Waiting invitations could not be read", error instanceof Error ? error.name : "unknown error");
     return { kind: "none" };
@@ -99,7 +99,7 @@ export default async function AppPage({ searchParams }: PageProps<"/app">) {
     listTagFacets(session.user.id, scope),
     listSidebarProjects(session.user.id, projectScopeOf(scope)),
     welcomeFor(session.user.id, scopeTeam),
-    invitationsFor(session.user),
+    invitationsFor(session.user.id),
   ]);
   // A link (from a notification, say) opens its artifact even when the list does not hold it: the workspace pins it to the top.
   const link = parseArtifactLink(params);

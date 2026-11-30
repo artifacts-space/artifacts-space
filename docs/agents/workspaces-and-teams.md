@@ -143,7 +143,11 @@ through `InvitationButtons`; never add a second way to accept.
   (`InvitationNotice` in `src/components/teams/invitation-notice.tsx`).
   It is not in the inbox: an invitation reaches people who have no account
   yet, and the inbox holds only what happened to an account. Join opens the
-  team's workspace with its welcome card; Decline stays and reloads.
+  team's workspace with its welcome card; Decline stays and reloads. The
+  workspace lists the first three (`WORKSPACE_NOTICE_LIMIT`) and links to
+  /teams for the rest. The notice reads the address and whether it is
+  confirmed from `user`, not the session cookie, which keeps them for up to
+  5 minutes (`listInvitationsForViewer`).
 - **Only the confirmed owner of the address sees the team.** What the
   notice may show is `inviteeNotice` in `invitation-rules.ts`, read through
   `listInvitationsForViewer` (`src/lib/teams/queries.ts`): open, unexpired
