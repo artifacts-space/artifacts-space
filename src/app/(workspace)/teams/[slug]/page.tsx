@@ -10,6 +10,7 @@ import { listPendingSharing, listTeamSharedArtifacts } from "@/lib/sharing/queri
 import { getTeamAccessForMember, listPendingInvitations, listTeamMembers, type TeamAccess } from "@/lib/teams/queries";
 import { can } from "@/lib/teams/capability-rules";
 import { removalFactsFor } from "@/lib/teams/departure";
+import { managesInvitations } from "@/lib/teams/member-row-rules";
 import { listPermissionAudit } from "@/lib/teams/role-store";
 import { parseTeamTabs } from "@/lib/teams/team-tabs-rules";
 import { listPresetsForTeams, loadTeamThemeSettings } from "@/lib/themes/team-presets";
@@ -46,7 +47,7 @@ async function loadTeamPage({ membership: team, roles }: TeamAccess, viewerId: s
   const shared = !team.personal;
   const [members, invitations, agents, sharedArtifacts, requests, edits, reports, themeNames, themes, audit] = await Promise.all([
     listTeamMembers(team.id),
-    when(shared && can(team, "members.invite"), () => listPendingInvitations(team.id)),
+    when(managesInvitations(team), () => listPendingInvitations(team.id)),
     when(shared, () => listTeamAgents(team.id, can(team, "agents.manage"))),
     listTeamSharedArtifacts(team.id),
     when(shared && can(team, "approve.sharing"), () => listPendingSharing(team.id)),

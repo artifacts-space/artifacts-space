@@ -1,7 +1,7 @@
 import type { TeamAgentView } from "@/lib/agents/queries";
 import { can } from "@/lib/teams/capability-rules";
 import type { RemovalFacts } from "@/lib/teams/departure-rules";
-import { memberRowControls, type RoleOption } from "@/lib/teams/member-row-rules";
+import { invitationRowActions, memberRowControls, type RoleOption } from "@/lib/teams/member-row-rules";
 import type { PendingInvitationView, TeamMemberView, TeamMembership } from "@/lib/teams/queries";
 import { inviteProblem } from "@/lib/teams/role-admin-rules";
 import { assignableRoles } from "@/lib/teams/roles";
@@ -84,7 +84,7 @@ export function MembersTable({ viewer, members, agents, invitations, roles, orig
             })}
             {agents.map((agent) => <AgentMemberRow key={agent.userId} agent={agent} canManage={canAddAgents} origin={origin} />)}
             {invitations.map((invitation) => (
-              <InvitationRow key={invitation.id} invitation={invitation} teamId={viewer.id} origin={origin} canResend={canInvite && inviteProblem(viewer, grantFor(invitation.role)) === null} />
+              <InvitationRow key={invitation.id} invitation={invitation} teamId={viewer.id} origin={origin} canResend={invitationRowActions(viewer, invitation.role, roles).resend} />
             ))}
           </tbody>
         </table>

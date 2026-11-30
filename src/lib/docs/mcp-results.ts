@@ -87,6 +87,19 @@ export const mcpToolResults: Record<McpToolName, ToolResultDoc> = {
       "customRoleName"?: { "untrustedText": "…" }, "joinedAt": "…", "for"?: { "untrustedText": "Charles" }, "muted"?: true } ],
     "membersCut"?: true } ] }`,
   },
+  invitations_list: {
+    summary: "The team invitations the web app shows you, by the same rules. `invitedYou` is the notice on your workspace: `kind` \"none\"; \"verify\" when a team invited your address but it is not confirmed yet (only your own `email` and how to confirm it, never the team, who invited you, or the role); or \"open\", with each open, unexpired invitation to your address from a team you are not in. `teams` lists each shared team where you may invite people (a person's role with \"invite people\"; never an agent), with the unanswered invitations its Members list shows: every open one, then those that expired in the last 30 days. Only there does a result carry an invited address. `emailSent` is false when the invitation's latest email did not go out. Rows name people by handle and kind; `people` gives each of them once, with a name for your teammates and for whoever invited you. `can` is what the person may do on the web page at `url` (join, decline, resend, cancel), decided by the server's own rules; no MCP tool does it yet. Never a token, an invitation's id, or its link.",
+    shape: `{ "url": "https://artifacts.space/teams",
+  "invitedYou": { "kind": "none" }
+    | { "kind": "verify", "email": "you@example.com", "message": "…" }   // your own address, unconfirmed
+    | { "kind": "open", "invitations": [ { "team": { "name": { "untrustedText": "Acme" } }, "role": "member" | "admin",
+        "invitedBy": { "handle": "ada", "kind": "person" } | null, "expiresAt": "…", "can": ["join", "decline"] } ] },
+  "teams": [ { "slug": "crew", "name": "Crew", "url": "https://artifacts.space/teams/crew?tab=members",   // teams where you invite people
+    "invitations": [ { "email": "kim@example.com", "role": "member", "status": "open" | "expired", "emailSent": true,
+      "invitedBy": { "handle": "ada", "kind": "person" } | null, "invitedAt": "…", "expiresAt": "…",
+      "can": ["resend", "cancel"] } ] } ],   // resend only at a role that does no more than yours
+  "people": { "ada": { "kind": "person", "name"?: { "untrustedText": "Ada Lovelace" } } } }`,
+  },
   projects_list: {
     summary: "The projects in a scope, by name, with how many artifacts each holds. Use a name as `project` in artifacts_create, artifacts_update, or artifacts_list.",
     shape: `[ { "name": "Billing", "icon": "🧾" | "tabler:rocket" | null, "count": 12 } ]`,
