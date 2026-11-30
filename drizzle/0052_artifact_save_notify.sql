@@ -2,8 +2,9 @@
 -- artifact_saved channel when it commits, so an open editor shows an agent's
 -- save without a reload (src/lib/live). Every write path moves updated_at
 -- (src/lib/edits/save-time.ts), so one trigger covers them all, the old code
--- during a deploy included. The payload names the row and its save time only:
--- the listener checks who may hear of it, and the editor reads the content
+-- during a deploy included. The payload names the row and its save time only.
+-- The listener does no access check: the stream route lets only editors listen
+-- (src/app/api/artifacts/[publicId]/saves), and the editor reads the content
 -- through the usual edit check.
 CREATE OR REPLACE FUNCTION artifact_announce_save() RETURNS trigger
 LANGUAGE plpgsql AS $$

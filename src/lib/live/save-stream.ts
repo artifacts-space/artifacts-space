@@ -1,4 +1,4 @@
-import { LIVE_STREAM_MS, sseEvent, sseRetry } from "./save-event-rules";
+import { LIVE_FAILED_RETRY_MS, LIVE_STREAM_MS, sseEvent, sseRetry } from "./save-event-rules";
 import type { SaveSubscriber } from "./save-listener";
 
 /** What a stream needs from the server: the listener, and the artifact's newest save time. Tests pass stand-ins. */
@@ -18,6 +18,7 @@ const encoder = new TextEncoder();
  * (`saved`). Only save times go out: the editor reads the content through
  * the usual edit check. It ends when the browser leaves, when the listener's
  * connection drops, and after `lifetimeMs`; the browser then opens a new one.
+ * When listening could not start, it says to wait LIVE_FAILED_RETRY_MS first.
  */
 export function saveStream(artifactId: string, signal: AbortSignal, deps: SaveStreamDeps): ReadableStream<Uint8Array> {
   let closed = false;
@@ -57,6 +58,8 @@ export function saveStream(artifactId: string, signal: AbortSignal, deps: SaveSt
         if (newest) send(sseEvent("ready", { savedAt: newest }));
       } catch (error) {
         console.error("[live] Save stream failed", error instanceof Error ? error.name : "unknown error");
+        // The browser waits longer before it asks again, so a database that cannot be reached is not asked every few seconds.
+        send(sseRetry(LIVE_FAILED_RETRY_MS));
         close();
       }
     },

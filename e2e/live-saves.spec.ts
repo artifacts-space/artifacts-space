@@ -44,6 +44,20 @@ test("should show an agent's save of a document as it lands, without a reload or
   await expect(content(page).getByText(AGENT_PARAGRAPH)).toBeVisible();
 });
 
+test("should show an agent's saves one after another, never taking its own catch-up for the person typing", async ({ page }) => {
+  // Every check finds a newer save: the agent saves again right after the editor took its first one.
+  await page.goto("/dev/editor?kind=markdown&catchup=agent-again");
+  await expect(content(page)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => typeof window.fixtureAnnounceSave)).toBe("function");
+
+  await announce(page);
+  await expect(content(page).getByText(AGENT_PARAGRAPH)).toBeVisible();
+  await announce(page);
+  await expect(content(page).getByText("The agent added paragraph 2.")).toBeVisible();
+  await expect(notice(page)).toContainText("Claude Code changed this document. This is the new version.");
+  await expect(notice(page)).not.toContainText("while you were typing");
+});
+
 test("should hold an agent's save while the person types, and show it at once on Show now", async ({ page }) => {
   await openDocument(page);
   await content(page).click();

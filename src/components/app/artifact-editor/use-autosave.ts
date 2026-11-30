@@ -90,6 +90,9 @@ export function useAutosave({ artifact, draft, replaceDraft, onUpdated, save = u
   const callbacksRef = useRef({ replaceDraft, onUpdated, save, problemOf, idle });
 
   useEffect(() => { draftRef.current = draft; }, [draft]);
+  // Only the person's own changes count as typing: a draft that differs from the base it is now based on. A newer save
+  // taken in (a restore, a caught-up save) moves the base first and the draft onto it after, so it never counts.
+  useEffect(() => { if (hasChanges(draftFrom(baseRef.current), draft)) editedAtRef.current = Date.now(); }, [draft]);
   useEffect(() => { callbacksRef.current = { replaceDraft, onUpdated, save, problemOf, idle }; }, [replaceDraft, onUpdated, save, problemOf, idle]);
   /** Adopts someone else's newer version as the base, merging the draft when that is trivial. */
   /** Makes `theirs` the base with `next` as the draft, and sends `next` again when it still differs from theirs. */
@@ -210,7 +213,6 @@ export function useAutosave({ artifact, draft, replaceDraft, onUpdated, save = u
     // Runs on every change: the change was made now.
     const now = Date.now();
     pendingSinceRef.current ??= now;
-    editedAtRef.current = now;
     const delay = nextSaveDelay({ now, pendingSince: pendingSinceRef.current, lastSaveAt: lastSaveAtRef.current, resend: resendRef.current });
     const timer = window.setTimeout(() => { void saveNow(); }, delay);
     return () => { window.clearTimeout(timer); };

@@ -24,6 +24,14 @@ export const LIVE_STREAM_MS = 270_000;
 /** How long the browser waits before it opens the stream again (the stream's `retry` field). */
 export const LIVE_RETRY_MS = 3000;
 
+/**
+ * How long the browser waits after a stream whose server could not start
+ * listening (the database unreachable, say), so open editors do not ask
+ * every few seconds and use up their `liveSaves` limit. The tab still
+ * catches up when it comes back.
+ */
+export const LIVE_FAILED_RETRY_MS = 60_000;
+
 const noticeSchema = z.object({ id: z.string().min(1), savedAt: z.string().min(1) });
 
 /** One announced save: the artifact's internal id and the save's time, in ISO form. */

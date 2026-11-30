@@ -85,9 +85,10 @@ describe("saveStream", () => {
     expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 
-  it("should end without a ready event when it could not start listening", async () => {
+  it("should end without a ready event, and ask the browser to wait a minute, when it could not start listening", async () => {
     const { reader, deps } = harness({ listen: vi.fn(() => Promise.reject(new Error("no database"))) });
     expect(await readText(reader)).toBe("retry: 3000\n\n");
+    expect(await readText(reader)).toBe("retry: 60000\n\n");
     expect(await readText(reader)).toBeNull();
     expect(deps.newestSave).not.toHaveBeenCalled();
   });
