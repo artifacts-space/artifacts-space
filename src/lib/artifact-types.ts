@@ -141,6 +141,12 @@ export interface ArtifactDto {
    * out means no.
    */
   actsForAuthor?: boolean;
+  /**
+   * With `actsForAuthor`: the team of the agent that wrote it, the one team
+   * the viewer may share it through (teamForAgentArtifact in
+   * src/lib/sharing/service.ts). Left out otherwise.
+   */
+  agentTeamId?: string;
   /** Set when a team owner took the artifact over from a member who left. */
   originalAuthorId: string | null;
   pendingSharing: PendingSharingDto | null;

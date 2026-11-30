@@ -2,6 +2,7 @@
 
 import { IconCheck, IconDots, IconFolderShare, IconX } from "@tabler/icons-react";
 
+import { HomeMoveSubmenu } from "@/components/app/home-move-menu";
 import { useRowWorkspace } from "@/components/app/home-moves";
 import { visibilityLabel } from "@/components/app/share-options";
 import { ArtifactIcon } from "@/components/artifact-icon/artifact-icon";
@@ -48,14 +49,14 @@ function MoveItem({ artifact, project, current, moves }: { artifact: ArtifactLis
   );
 }
 
-/** The row's menu: move to a project or out of every project. The way to move without a mouse. */
+/** The row's menu: move to a project or out of every project, and to another workspace (Personal or a team). The way to move without a mouse. */
 function MoveMenu({ artifact, moves, titleId }: { artifact: ArtifactListItemDto; moves: CardMoves; titleId: string }) {
   const currentKey = projectKeyOf(artifact.project);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={<button type="button" />}
-        aria-label="Move to project"
+        aria-label="Move"
         aria-describedby={titleId}
         className="absolute top-1.5 right-1 inline-flex size-6 items-center pointer-coarse:top-0 pointer-coarse:right-0 pointer-coarse:size-11 justify-center rounded-md text-muted-foreground opacity-0 transition-opacity group-hover/item:opacity-100 group-focus-within/item:opacity-100 pointer-coarse:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-[popup-open]:opacity-100"
       >
@@ -71,6 +72,7 @@ function MoveMenu({ artifact, moves, titleId }: { artifact: ArtifactListItemDto;
         <DropdownMenuItem disabled={currentKey === null} onClick={() => { moves.onMove(artifact, null); }}>
           <IconX aria-hidden /> No project
         </DropdownMenuItem>
+        <HomeMoveSubmenu artifact={artifact} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

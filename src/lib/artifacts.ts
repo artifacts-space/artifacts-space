@@ -130,12 +130,14 @@ interface DtoExtras {
   project: ArtifactProjectDto | null;
   tags: string[];
   actsForAuthor: boolean;
+  /** The agent's team when the viewer acts for the agent that wrote it; null otherwise. */
+  agentTeamId: string | null;
 }
 
-const noExtras: DtoExtras = { pending: noPending, files: [], updatedBy: null, project: null, tags: [], actsForAuthor: false };
+const noExtras: DtoExtras = { pending: noPending, files: [], updatedBy: null, project: null, tags: [], actsForAuthor: false, agentTeamId: null };
 
 /** Maps a row without content to the shared DTO fields. */
-function toArtifactMeta(record: ArtifactMetaRecord, { pending, files, updatedBy, project, tags, actsForAuthor }: DtoExtras): Omit<ArtifactDto, "content"> {
+function toArtifactMeta(record: ArtifactMetaRecord, { pending, files, updatedBy, project, tags, actsForAuthor, agentTeamId }: DtoExtras): Omit<ArtifactDto, "content"> {
   return {
     id: record.id,
     publicId: record.publicId,
@@ -160,6 +162,7 @@ function toArtifactMeta(record: ArtifactMetaRecord, { pending, files, updatedBy,
     teamId: record.teamId,
     authorId: record.userId,
     actsForAuthor,
+    ...(actsForAuthor && agentTeamId ? { agentTeamId } : {}),
     originalAuthorId: record.originalAuthorId,
     pendingSharing: pending.sharing,
     pendingEdit: pending.edit,
@@ -224,14 +227,18 @@ async function loadExtras(rows: ArtifactMetaRecord[], viewerId: string, withPict
     tagsForViewer(rows, viewerId),
     ownedAgentIds(viewerId),
   ]);
-  return (row) => ({
-    pending: pending.get(row.id) ?? noPending,
-    files: files.get(row.id) ?? [],
-    updatedBy: row.updatedBy ? editors.get(row.updatedBy) ?? null : null,
-    project: projects.get(row.id) ?? null,
-    tags: tags.get(row.id) ?? [],
-    actsForAuthor: row.userId !== viewerId && agents.has(row.userId),
-  });
+  return (row) => {
+    const actsForAuthor = row.userId !== viewerId && agents.has(row.userId);
+    return {
+      pending: pending.get(row.id) ?? noPending,
+      files: files.get(row.id) ?? [],
+      updatedBy: row.updatedBy ? editors.get(row.updatedBy) ?? null : null,
+      project: projects.get(row.id) ?? null,
+      tags: tags.get(row.id) ?? [],
+      actsForAuthor,
+      agentTeamId: actsForAuthor ? agents.get(row.userId) ?? null : null,
+    };
+  };
 }
 
 /**

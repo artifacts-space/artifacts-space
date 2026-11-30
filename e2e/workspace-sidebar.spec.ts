@@ -227,7 +227,7 @@ test.describe("phone", () => {
     const targets = [
       tree.getByRole("button", { name: "Hide the artifacts in Design" }),
       tree.getByRole("button", { name: "Options for Design" }),
-      tree.getByRole("button", { name: "Move to project" }).first(),
+      tree.getByRole("button", { name: "Move", exact: true }).first(),
       tree.getByRole("button", { name: "New project" }),
       tree.getByRole("button", { name: "Close every project" }),
       slot(page, "save-status").getByRole("button", { name: "Copy link" }),

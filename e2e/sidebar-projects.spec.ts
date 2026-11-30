@@ -170,7 +170,7 @@ test.describe("desktop", () => {
   test("should move an artifact from the row menu with the keyboard only", async ({ page }) => {
     await openWorkspace(page);
     const note = card(page, "Note 3");
-    const trigger = note.getByRole("button", { name: "Move to project" });
+    const trigger = note.getByRole("button", { name: "Move", exact: true });
     await expect(trigger).toHaveAccessibleDescription("Note 3");
     await trigger.focus();
     await page.keyboard.press("Enter");
@@ -309,13 +309,13 @@ test.describe("phone", () => {
     const note = card(page, "Note 2");
     await expect(note).not.toHaveAttribute("draggable", "true");
 
-    await note.getByRole("button", { name: "Move to project" }).tap();
+    await note.getByRole("button", { name: "Move", exact: true }).tap();
     await page.getByRole("menuitem", { name: "Research" }).tap();
     await expectIn(page, "Note 2", "Research");
     await expect(entry(page, "Research")).toHaveText(/Research\s*2/);
 
     // And out of every project again, from the same menu.
-    await card(page, "Note 2").getByRole("button", { name: "Move to project" }).tap();
+    await card(page, "Note 2").getByRole("button", { name: "Move", exact: true }).tap();
     await page.getByRole("menuitem", { name: "No project" }).tap();
     await expectLoose(page, "Note 2");
   });
