@@ -44,9 +44,27 @@ public artifact approved by the personal team stays Personal.
   `src/components/app/home-moves.tsx`). A request that waits moves
   nothing and gets no Undo. Undo saves the old sharing through the same
   action, so the server decides again.
+- A row's menu in the sidebar moves too (the owner, 30 Nov 2026: "need way
+  to move artifact to team from here"). Under the projects, "Move to team"
+  lists Personal and the viewer's shared teams, with the home checked, and
+  says "Needs approval first" where the team's rule makes the move wait
+  (`HomeMoveSubmenu` in `src/components/app/home-move-menu.tsx`). It is
+  only for whoever may change who reads the artifact (`mayMoveHome`, which
+  is `canShareArtifact`), and only when the viewer is in a shared team. It
+  saves through the Share dialog's action, never a second move path, and
+  says what happened with the same toast (`announceShareSave` in
+  `share-announce.ts`). What it saves is `homeMoveChoice` in
+  `src/lib/sharing/home-move-menu-rules.ts`: it keeps who can read the
+  artifact where it can. A private or team artifact is shared with the
+  team it moves to, and turns private when it moves back to Personal; a
+  link or public one keeps its level, with the new home's team (the
+  personal team for Personal) as its approver, so a move never takes a
+  page offline. The Share dialog is still where the level changes.
 - `e2e/workspace-home.spec.ts` runs the move, Open in, Undo, the approval
   case, and the row's label on `/dev/workspace?scopes=1`, whose sharing is
   an in-memory stand-in (`src/components/dev/fixture-sharing.ts`).
+  `e2e/workspace-row-move.spec.ts` runs the row menu's move the same way,
+  with its axe scans and menu tree.
 
 ## When an author and a home come apart
 

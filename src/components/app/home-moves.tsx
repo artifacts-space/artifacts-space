@@ -19,12 +19,18 @@ import { announceSharingChanged } from "./sharing-events";
  * pieces under it: which workspace it is, and where a share control reports
  * a move, so the workspace can say where the artifact went.
  */
-interface WorkspaceHome {
+export interface WorkspaceHome {
   /** The shared team whose workspace this is, or null for Personal. */
   scopeTeamId: string | null;
   viewerId: string;
   /** Called after a save that moved an artifact to another workspace, with its sharing before and the saved artifact. */
   moved: (before: ShareableArtifactDto, after: ArtifactDto, move: HomeMove) => void;
+  /**
+   * Takes a sharing save made outside the artifact's pane (a row's "Move to
+   * team") into the list, and into the pane when that artifact is open, as
+   * the pane's own Share dialog would.
+   */
+  answered: (artifact: ArtifactDto) => void;
 }
 
 const WorkspaceHomeContext = createContext<WorkspaceHome | null>(null);
@@ -67,7 +73,7 @@ interface HomeMovesOptions {
   listPath: string;
   /** Puts an artifact an undone move brought back into the list again, and opens it. */
   onReturned: (artifact: ArtifactDto) => void;
-  /** Takes any other answer of an Undo into the list: the artifact as it is now, which may leave this workspace. */
+  /** Takes any other answer of an Undo, or of a row's move, into the list: the artifact as it is now, which may leave this workspace. */
   onChanged: (artifact: ArtifactDto) => void;
 }
 
@@ -78,9 +84,9 @@ interface HomeMovesOptions {
  * sharing back applies at once. Undo saves the sharing it had through the
  * same action as the Share dialog, so the server decides again, and what
  * the toast then says is read from the server's answer (undoResult).
- * `returned` holds the artifacts Undo brought back, as the server answered
- * them, until a later save of theirs (`settle`): the pane's own copy is the
- * moved one.
+ * `returned` holds the artifacts Undo brought back, and those a row's menu
+ * saved, as the server answered them, until a later save of theirs
+ * (`settle`): the pane's own copy is older.
  */
 export function useHomeMoves({ teams, scopeTeam, viewerId, listPath, onReturned, onChanged }: HomeMovesOptions) {
   const router = useRouter();
@@ -143,6 +149,11 @@ export function useHomeMoves({ teams, scopeTeam, viewerId, listPath, onReturned,
     });
   }, []);
 
-  const home = useMemo<WorkspaceHome>(() => ({ scopeTeamId, viewerId, moved }), [scopeTeamId, viewerId, moved]);
+  const answered = useCallback((artifact: ArtifactDto) => {
+    setReturned((current) => new Map(current).set(artifact.id, artifact));
+    onChanged(artifact);
+  }, [onChanged]);
+
+  const home = useMemo<WorkspaceHome>(() => ({ scopeTeamId, viewerId, moved, answered }), [scopeTeamId, viewerId, moved, answered]);
   return { home, returned, settle };
 }

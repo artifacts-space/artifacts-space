@@ -18,7 +18,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ValueField } from "@/components/value-field";
 import type { ActionResult, ArtifactDto, ArtifactVisibility, CommentSetting, ShareableArtifactDto } from "@/lib/artifact-types";
-import { homeMove, movedMessage, moveSentence, saveLabel, teamPickerLabel, type HomeMove } from "@/lib/sharing/home-move-rules";
+import { homeMove, moveSentence, saveLabel, teamPickerLabel, type HomeMove } from "@/lib/sharing/home-move-rules";
 import { shareRuleLine } from "@/lib/teams/team-rule-copy";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +28,7 @@ import { useWorkspaceHome } from "./home-moves";
 import { SearchEnginesPicker } from "./search-engines-picker";
 import { searchChangeAfterSave, searchSwitchState, type SearchSwitchState } from "./search-options";
 import { useShareActions, type ShareActions } from "./share-actions";
+import { announceShareSave } from "./share-announce";
 import { choiceOutcome, outcomeText, ruleTeamFor, selectedTeamLabel, teamLabel, teamsFor, visibilityLabel, visibilityOptions } from "./share-options";
 import { useShareTeams, type ShareTeam } from "./share-teams-context";
 import { announceSharingChanged } from "./sharing-events";
@@ -214,11 +215,6 @@ function choiceMove(artifact: ShareableArtifactDto, visibility: ArtifactVisibili
   return homeMove(artifact, { visibility, teamId: visibility === "private" ? null : teamId }, teams);
 }
 
-/** The toast after a save that moved nothing: sent for approval, or saved. */
-function savedText(status: "applied" | "pending"): string {
-  return status === "pending" ? "Request sent. An owner or admin will review it." : "Sharing saved.";
-}
-
 /** The workspace's Share button: the level's icon (a clock while a change waits) and "Share" or "Pending". */
 function WorkspaceShareButton({ visibility, waiting, onOpen }: ShareTriggerProps) {
   const Icon = waiting ? IconClock : icons[visibility];
@@ -248,19 +244,6 @@ export function ShareControl({ artifact, shareUrl, onUpdated, renderTrigger = Wo
   const live = artifact.visibility === "link" || artifact.visibility === "public";
   const move = choiceMove(artifact, visibility, teamId, teams);
 
-  /** Says what a save did. A save that moved the artifact says where it went; in a workspace, the workspace says it, with Open and Undo. */
-  function announce(status: "applied" | "pending", saved: ArtifactDto | null) {
-    const made = saved ? homeMove(artifact, saved, teams) : null;
-    if (!saved || !made) {
-      toast.success(savedText(status));
-      return;
-    }
-    if (workspace) workspace.moved(artifact, saved, made);
-    else toast.success(movedMessage(saved.title, made));
-    // The move applied, and opening its comments to anyone signed in still waits.
-    if (status === "pending") toast.success(savedText("pending"));
-  }
-
   async function save() {
     setSaving(true);
     try {
@@ -270,7 +253,7 @@ export function ShareControl({ artifact, shareUrl, onUpdated, renderTrigger = Wo
         return;
       }
       if (result.data.artifact) onUpdated(result.data.artifact);
-      announce(result.data.status, result.data.artifact);
+      announceShareSave({ before: artifact, status: result.data.status, saved: result.data.artifact, teams, workspace });
       setOpen(false);
     } catch {
       toast.error("Something went wrong. Check your connection and try again.");
