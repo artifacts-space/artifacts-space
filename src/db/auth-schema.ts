@@ -138,6 +138,10 @@ export const teamInvitation = pgTable(
     inviterId: text("inviter_id").notNull().references(() => user.id, { onDelete: "cascade" }),
     // When the invitation's last email did not go out (Sendir down, or not set up); null once one is sent. Better Auth never reads it.
     emailFailedAt: timestamp("email_failed_at"),
+    // SHA-256 of the secret in the invitation email's link (invitation-link.ts); never the secret itself. Each send replaces it. Better Auth never reads it.
+    linkTokenHash: text("link_token_hash"),
+    // When the emailed link was used to sign in and join; a used link never works again. Cleared when a new email replaces the link.
+    linkUsedAt: timestamp("link_used_at"),
   },
   (table) => [
     index("team_invitation_team_idx").on(table.teamId),

@@ -229,6 +229,13 @@ export const rateLimits = {
   magicLinkByEmailMinute: { limit: 1, windowSeconds: 60 },
   magicLinkByEmail: { limit: 5, windowSeconds: hour },
   /**
+   * Opening and using team invitation links (the link's check and its Join)
+   * per network (an IPv6 client counts by its /64). A person needs two or
+   * three; the secret cannot be guessed, so this only caps a script that
+   * hammers the page. Refused tries count too.
+   */
+  invitationLinkByNetwork: { limit: 30, windowSeconds: quarterHour },
+  /**
    * Password sign-in tries per network (password-sign-in-rules.ts; an IPv6
    * client counts by its /64). Only accounts the owner gave a password can
    * sign in this way, so real use is a handful a day; each try also costs a
@@ -360,6 +367,7 @@ export const rateLimitMessages: Record<RateLimitName, string> = {
   magicLinkByNetworkDay: "Your network has asked for a lot of sign-in links today.",
   magicLinkByEmailMinute: "This email address asked for a sign-in link in the last minute. Check your inbox and spam folder for it.",
   magicLinkByEmail: "This email address has asked for a lot of sign-in links in the last hour.",
+  invitationLinkByNetwork: "Your network has opened a lot of invitation links in the last few minutes.",
   passwordSignInByNetwork: "Your network has tried to sign in with a password a lot in the last few minutes.",
   passwordSignInByNetworkDay: "Your network has tried to sign in with a password a lot today.",
   passwordSignInByNetworkEmail: "You have tried to sign in to this email address a lot in the last few minutes.",

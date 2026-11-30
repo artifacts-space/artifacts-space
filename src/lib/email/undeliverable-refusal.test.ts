@@ -14,6 +14,8 @@ import { sendTeamInvitationEmail } from "@/lib/teams/invitation-email";
  */
 
 vi.mock("@/lib/email/budget", () => ({ reserveBudgetedEmail: () => Promise.resolve(true) }));
+// The link's hash is saved after a send that went out; the database is not part of these checks.
+vi.mock("@/lib/teams/invitation-link-queries", () => ({ storeInvitationLinkHash: () => Promise.resolve() }));
 
 const sendirUrl = "https://sendir.test";
 
