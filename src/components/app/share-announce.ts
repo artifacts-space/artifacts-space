@@ -5,7 +5,7 @@ import { homeMove, movedMessage, type HomeTeam } from "@/lib/sharing/home-move-r
 
 import type { WorkspaceHome } from "./home-moves";
 
-/** The toast after a save that moved nothing: sent for approval, or saved. */
+/** The toast after a save that moved nothing: sent for approval, or saved. Undo's toast says the same (home-moves.tsx). */
 export function savedText(status: "applied" | "pending"): string {
   return status === "pending" ? "Request sent. An owner or admin will review it." : "Sharing saved.";
 }
@@ -19,6 +19,8 @@ interface ShareSave {
   teams: readonly HomeTeam[];
   /** The workspace around the control, or null on a page with no list (the artifact's own page). */
   workspace: WorkspaceHome | null;
+  /** A second line for the toast, such as who can comment now (commentsNote). */
+  detail?: string | null;
 }
 
 /**
@@ -27,14 +29,15 @@ interface ShareSave {
  * the workspace says it, with Open in and Undo. A request that waits moves
  * nothing and says it was sent.
  */
-export function announceShareSave({ before, status, saved, teams, workspace }: ShareSave): void {
+export function announceShareSave({ before, status, saved, teams, workspace, detail = null }: ShareSave): void {
   const made = saved ? homeMove(before, saved, teams) : null;
+  const description = detail ? { description: detail } : {};
   if (!saved || !made) {
-    toast.success(savedText(status));
+    toast.success(savedText(status), description);
     return;
   }
-  if (workspace) workspace.moved(before, saved, made);
-  else toast.success(movedMessage(saved.title, made));
+  if (workspace) workspace.moved(before, saved, made, detail);
+  else toast.success(movedMessage(saved.title, made), description);
   // The move applied, and opening its comments to anyone signed in still waits.
   if (status === "pending") toast.success(savedText("pending"));
 }

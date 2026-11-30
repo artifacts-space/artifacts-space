@@ -60,6 +60,15 @@ public artifact approved by the personal team stays Personal.
   link or public one keeps its level, with the new home's team (the
   personal team for Personal) as its approver, so a move never takes a
   page offline. The Share dialog is still where the level changes.
+  The move keeps the comments setting where the server lets it apply with
+  the move; only "anyone signed in" that would wait for an approval in a
+  shared team becomes "team members". A kept setting can still mean other
+  people ("team" is only the author in Personal, the team's members in a
+  team), so the toast says who can read and write the comments whenever
+  that changed (`commentsNote`, read from the server's answer). For an
+  agent's artifact the menu offers only what the server takes: Personal
+  and the agent's team (`agentAllowsChoice` mirrors `teamForAgentArtifact`;
+  the DTO's `agentTeamId` names that team).
 - `e2e/workspace-home.spec.ts` runs the move, Open in, Undo, the approval
   case, and the row's label on `/dev/workspace?scopes=1`, whose sharing is
   an in-memory stand-in (`src/components/dev/fixture-sharing.ts`).

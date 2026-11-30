@@ -61,6 +61,8 @@ test("should move an artifact to a team from its row's menu, say where it went, 
 
   const toast = toastWith(page, "Moved “Note 2” to Design.");
   await expect(toast).toBeVisible();
+  // Note 2's comments were its author's alone; in Design, "team" means the team, and the toast says so.
+  await expect(toast).toContainText("People in Design can read and write its comments now.");
   await expect(toast.getByRole("button", { name: "Open in Design" })).toBeVisible();
   await expect(toast.getByRole("button", { name: "Undo" })).toBeVisible();
   await expect(row(page, "Note 2"), "it leaves Personal at once").toHaveCount(0);
@@ -84,6 +86,7 @@ test("should move an artifact back to Personal from its row's menu in a team's w
 
   const back = toastWith(page, "Moved “Note 6” back to Personal.");
   await expect(back).toBeVisible();
+  await expect(back, "its comments are off before and after, so nothing more is said").not.toContainText("comment");
   await expect(row(page, "Note 6"), "it leaves the team's list at once").toHaveCount(0);
   await back.getByRole("button", { name: "Open in Personal" }).click();
   await expect(page).toHaveURL(/\/dev\/workspace\?artifact=fixtureworkspacenote05$/);

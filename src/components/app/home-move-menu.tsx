@@ -12,7 +12,7 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { ArtifactListItemDto } from "@/lib/artifact-types";
-import { destinationLabel, homeDestinations, homeMoveChoice, mayMoveHome, type HomeDestination } from "@/lib/sharing/home-move-menu-rules";
+import { commentsNote, destinationLabel, homeDestinations, homeMoveChoice, mayMoveHome, type HomeDestination } from "@/lib/sharing/home-move-menu-rules";
 
 import { useWorkspaceHome, type WorkspaceHome } from "./home-moves";
 import { useShareActions } from "./share-actions";
@@ -45,7 +45,8 @@ function useMoveHome(artifact: ArtifactListItemDto, teams: readonly ShareTeam[],
       const { status, artifact: saved } = result.data;
       announceSharingChanged(artifact.publicId);
       home.answered(saved);
-      announceShareSave({ before: artifact, status, saved, teams, workspace: home });
+      // Read from the server's answer: who can comment, when the move changed that.
+      announceShareSave({ before: artifact, status, saved, teams, workspace: home, detail: commentsNote(artifact, saved, teams) });
     } catch {
       toast.error(connectionError);
     } finally {
@@ -86,7 +87,8 @@ function PlaceItem({ place, waits, onPick }: PlaceItemProps) {
 /**
  * "Move to team" in a sidebar row's menu: Personal and the viewer's shared
  * teams, with the artifact's home checked. Only for whoever may change who
- * reads it (mayMoveHome), and only in a workspace with somewhere to move it.
+ * reads it (mayMoveHome), and only with somewhere to move it that the
+ * server takes (homeDestinations leaves out what it would refuse).
  */
 export function HomeMoveSubmenu({ artifact }: { artifact: ArtifactListItemDto }) {
   const teams = useShareTeams();

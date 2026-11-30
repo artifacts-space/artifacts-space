@@ -8,6 +8,7 @@ import type { ArtifactDto, ArtifactListItemDto, ShareableArtifactDto } from "@/l
 import { elsewhereName, listedInWorkspace, movedMessage, moveHref, openLabel, returnedMessage, undoResult, type HomeMove } from "@/lib/sharing/home-move-rules";
 
 import { useShareActions } from "./share-actions";
+import { savedText } from "./share-announce";
 import { undoApplies } from "./share-options";
 import { useShareTeams, type ShareTeam } from "./share-teams-context";
 import { announceSharingChanged } from "./sharing-events";
@@ -23,8 +24,8 @@ export interface WorkspaceHome {
   /** The shared team whose workspace this is, or null for Personal. */
   scopeTeamId: string | null;
   viewerId: string;
-  /** Called after a save that moved an artifact to another workspace, with its sharing before and the saved artifact. */
-  moved: (before: ShareableArtifactDto, after: ArtifactDto, move: HomeMove) => void;
+  /** Called after a save that moved an artifact to another workspace, with its sharing before, the saved artifact, and an optional second line for the toast. */
+  moved: (before: ShareableArtifactDto, after: ArtifactDto, move: HomeMove, detail?: string | null) => void;
   /**
    * Takes a sharing save made outside the artifact's pane (a row's "Move to
    * team") into the list, and into the pane when that artifact is open, as
@@ -60,11 +61,6 @@ export function useRowWorkspace(artifact: ArtifactListItemDto): string | null {
 
 const connectionError = "Something went wrong. Check your connection and try again.";
 
-/** The toast after an Undo that moved nothing: the server filed a request this time, or only saved. */
-function stayedText(status: "applied" | "pending"): string {
-  return status === "pending" ? "Request sent. An owner or admin will review it." : "Sharing saved.";
-}
-
 interface HomeMovesOptions {
   teams: readonly ShareTeam[];
   scopeTeam: ShareTeam | null;
@@ -96,9 +92,10 @@ export function useHomeMoves({ teams, scopeTeam, viewerId, listPath, onReturned,
   const [returned, setReturned] = useState<ReadonlyMap<string, ArtifactDto>>(() => new Map());
 
   /** The toast for an artifact that is now in another workspace: where it went, and the way there. */
-  const sayMoved = useCallback((artifact: ArtifactDto, move: HomeMove, undo?: () => void) => {
+  const sayMoved = useCallback((artifact: ArtifactDto, move: HomeMove, undo?: () => void, detail?: string | null) => {
     toast.success(movedMessage(artifact.title, move), {
       duration: 10_000,
+      ...(detail ? { description: detail } : {}),
       action: { label: openLabel(move), onClick: () => { router.push(moveHref(listPath, move, artifact.publicId)); } },
       ...(undo ? { cancel: { label: "Undo", onClick: undo } } : {}),
     });
@@ -124,20 +121,20 @@ export function useHomeMoves({ teams, scopeTeam, viewerId, listPath, onReturned,
       }
       onChanged(artifact);
       if (outcome.kind === "elsewhere") sayMoved(artifact, outcome.move);
-      else toast.success(stayedText(status));
+      else toast.success(savedText(status));
     } catch {
       toast.error(connectionError);
     }
   }, [actions, teams, scopeTeamId, here, onReturned, onChanged, sayMoved]);
 
-  const moved = useCallback((before: ShareableArtifactDto, after: ArtifactDto, move: HomeMove) => {
+  const moved = useCallback((before: ShareableArtifactDto, after: ArtifactDto, move: HomeMove, detail?: string | null) => {
     const undoable = undoApplies(before, teams) ? () => void undo(before, after) : undefined;
     // An artifact a link opened here can move into this workspace: it is already open, so only Undo is offered.
     if (listedInWorkspace(after, teams, scopeTeamId)) {
-      toast.success(movedMessage(after.title, move), { duration: 10_000, ...(undoable ? { action: { label: "Undo", onClick: undoable } } : {}) });
+      toast.success(movedMessage(after.title, move), { duration: 10_000, ...(detail ? { description: detail } : {}), ...(undoable ? { action: { label: "Undo", onClick: undoable } } : {}) });
       return;
     }
-    sayMoved(after, move, undoable);
+    sayMoved(after, move, undoable, detail);
   }, [teams, scopeTeamId, undo, sayMoved]);
 
   const settle = useCallback((id: string) => {

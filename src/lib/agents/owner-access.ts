@@ -32,10 +32,19 @@ export function ownedAgentIdsQuery(db: Db, viewerId: string, onlyAgentId?: strin
     .where(onlyAgentId === undefined ? owned : and(owned, eq(agent.userId, onlyAgentId)));
 }
 
-/** The ids of the agents `viewerId` acts for. Deduplicated per request. */
-export const ownedAgentIds = cache(async (viewerId: string): Promise<ReadonlySet<string>> => {
-  const rows = await ownedAgentIdsQuery(getDb(), viewerId);
-  return new Set(rows.map((row) => row.id));
+/**
+ * The agents `viewerId` acts for, each with its own team: the one team a
+ * sharing change of theirs to the agent's artifacts may go through
+ * (teamForAgentArtifact in src/lib/sharing/service.ts). The same joins as
+ * ownedAgentIdsQuery, with the team. Deduplicated per request.
+ */
+export const ownedAgentIds = cache(async (viewerId: string): Promise<ReadonlyMap<string, string>> => {
+  const rows = await getDb()
+    .select({ id: agent.userId, teamId: agent.teamId })
+    .from(agent)
+    .innerJoin(teamMember, and(eq(teamMember.teamId, agent.teamId), eq(teamMember.userId, viewerId)))
+    .where(eq(agent.ownerId, viewerId));
+  return new Map(rows.map((row) => [row.id, row.teamId]));
 });
 
 /** Whether `viewerId` acts for `authorId`: the author is an agent they own, in a team they still belong to. */
