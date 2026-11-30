@@ -13,3 +13,10 @@ overrides:
   # minimatch 11.0.1 asks for ^1.0.1. Newer 1.x releases are younger than the
   # two-week dependency-age rule. Remove this pin once they are old enough.
   "@isaacs/nonrecursive-glob-match": 1.0.1
+  # @tiptap/pm asks for ^1.42.6. 1.43.0 (2026-11-19) and later are younger
+  # than the two-week dependency-age rule, and 1.43.0 moved mouse selection
+  # from the browser into the library, which breaks the selection toolbar
+  # and clicks on a diagram in the editor (e2e/inline-comments.spec.ts,
+  # e2e/markdown-mermaid.spec.ts). Remove this pin once 1.43+ is old enough
+  # and those specs pass on it.
+  prosemirror-view: 1.42.9
