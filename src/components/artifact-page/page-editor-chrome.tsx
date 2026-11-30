@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, u
 import type { SourceToggle } from "@/components/app/artifact-editor/editor-toolbar";
 import { AgentSaveNotice, CatchUpNotice, ConflictNotice, openHistoryButton } from "@/components/app/artifact-editor/save-status";
 import type { AutosaveStatus } from "@/components/app/artifact-editor/use-autosave";
+import type { CatchUpNoticeState } from "@/components/app/artifact-editor/use-catch-up";
 import type { HarnessControl } from "@/components/harness/use-artifact-harness";
 import { VersionHistory, type VersionHistoryProps } from "@/components/history/version-history";
 import type { FileDto } from "@/lib/files/types";
@@ -39,7 +40,8 @@ export interface PageEditorChrome {
   /** Set after the editor's save went through over an agent's newer save (theirs is in History), until dismissed. */
   agentSaved: { onDismiss: () => void } | null;
   /** Set after the page took a newer save when its tab came back (who changed what), until dismissed. */
-  caughtUp: { words: string; onDismiss: () => void } | null;
+  /** A newer save just taken (Dismiss), or one waiting while the person types (Show now). */
+  caughtUp: CatchUpNoticeState | null;
   /** "Made with": the agent harness the artifact shows; null while the editable copy loads. */
   harness: HarnessControl | null;
   /** "Attach file": opens the file picker of the page's list of attached files; null while the editable copy loads, and for a format that has no attachments beside its content. */
@@ -171,8 +173,7 @@ export function PageConflictNotice() {
         className="mt-6 rounded-lg border sm:px-4"
       />
       <CatchUpNotice
-        words={caughtUp?.words ?? null}
-        onDismiss={caughtUp?.onDismiss ?? noop}
+        notice={caughtUp}
         history={<VersionHistory {...history} trigger={openHistoryButton} />}
         className="mt-6 rounded-lg border sm:px-4"
       />

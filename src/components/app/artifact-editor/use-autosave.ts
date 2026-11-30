@@ -81,6 +81,8 @@ export function useAutosave({ artifact, draft, replaceDraft, onUpdated, save = u
   const queuedRef = useRef(false);
   /** When the oldest unsaved change was made, and when the last save was sent (ms since the epoch). */
   const pendingSinceRef = useRef<number | null>(null);
+  /** When the person last changed the draft, for catching up: a newer save waits while they type (use-catch-up.tsx). */
+  const editedAtRef = useRef<number | null>(null);
   const lastSaveAtRef = useRef<number | null>(null);
   const pausedRef = useRef(false);
   /** The next save resends a merged or kept draft (see SaveTiming.resend). */
@@ -208,6 +210,7 @@ export function useAutosave({ artifact, draft, replaceDraft, onUpdated, save = u
     // Runs on every change: the change was made now.
     const now = Date.now();
     pendingSinceRef.current ??= now;
+    editedAtRef.current = now;
     const delay = nextSaveDelay({ now, pendingSince: pendingSinceRef.current, lastSaveAt: lastSaveAtRef.current, resend: resendRef.current });
     const timer = window.setTimeout(() => { void saveNow(); }, delay);
     return () => { window.clearTimeout(timer); };
@@ -254,8 +257,9 @@ export function useAutosave({ artifact, draft, replaceDraft, onUpdated, save = u
 
   const retryNow = useCallback(() => { void saveNow(); }, [saveNow]);
   const dismissAgentSaved = useCallback(() => { setAgentSaved(false); }, []);
+  const editedAt = useCallback(() => editedAtRef.current, []);
 
   // A held change undone by hand (the draft is back to the saved version) has nothing left to hold.
   const shown: AutosaveStatus = !dirty && status.kind === "held" ? { kind: "idle" } : status;
-  return { status: shown, dirty, loadTheirs, keepMine, retryNow, agentSaved, dismissAgentSaved };
+  return { status: shown, dirty, loadTheirs, keepMine, retryNow, agentSaved, dismissAgentSaved, editedAt };
 }

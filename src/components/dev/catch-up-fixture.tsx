@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, type ReactNode } from "react";
 
-import { CatchUpProvider, type CatchUpLoader } from "@/components/app/artifact-editor/use-catch-up";
+import { CatchUpProvider, type CatchUpLoader, type SaveListen } from "@/components/app/artifact-editor/use-catch-up";
 import { useNoteOwnSave } from "@/components/artifact-page/page-editor-chrome";
 import type { ArtifactDto } from "@/lib/artifact-types";
 import type { ChangedBy } from "@/lib/edits/edit-conflict-rules";
@@ -11,15 +11,20 @@ import { fixtureArtifact, shortUi } from "./fixture-content";
 
 /*
  * Development only: "did it move on?" answered without a server, for
- * e2e/catch-up.spec.ts. The first check finds that an agent saved the
- * artifact; later checks find nothing newer. Every check is counted on the
- * window.
+ * e2e/catch-up.spec.ts and e2e/live-saves.spec.ts. The first check finds
+ * that an agent saved the artifact; later checks find nothing newer. Every
+ * check is counted on the window, and `fixtureAnnounceSave` stands in for
+ * the server's live stream saying a save landed.
  */
 
 declare global {
   interface Window {
     /** How many times a fixture's editor asked whether its artifact moved on. */
     fixtureCatchUpChecks?: number;
+    /** Says to the fixture's editor that a save landed now, as the live stream of saves would; undefined while nothing listens. */
+    fixtureAnnounceSave?: (() => void) | undefined;
+    /** How many times a fixture's editor opened its live stream of saves. */
+    fixtureLiveStreams?: number;
   }
 }
 
@@ -35,6 +40,24 @@ function useAgentSave(saveOf: (artifactId: string) => ArtifactDto | null): Catch
     pending.current = false;
     return Promise.resolve({ artifact: { ...saved, updatedAt: new Date().toISOString() }, changedBy: byAgent });
   }, [saveOf]);
+}
+
+/** Stands in for the live stream: the test calls window.fixtureAnnounceSave() to say a save landed now. */
+const listenInWindow: SaveListen = (_publicId, onSaved) => {
+  window.fixtureLiveStreams = (window.fixtureLiveStreams ?? 0) + 1;
+  const announce = () => { onSaved(new Date(Date.now() + 1000).toISOString()); };
+  window.fixtureAnnounceSave = announce;
+  return () => { if (window.fixtureAnnounceSave === announce) window.fixtureAnnounceSave = undefined; };
+};
+
+/** The paragraph the fixture's "agent" adds to the end of a document. */
+export const AGENT_PARAGRAPH = "The agent added this paragraph.";
+
+/** What the fixture's "agent" does to an artifact it knows: a canvas loses a frame and renames another, a document gains a paragraph. */
+function agentSaveOf(artifact: ArtifactDto): ArtifactDto | null {
+  if (artifact.kind === "canvas") return { ...artifact, content: canvasAfterAgent(artifact.content) };
+  if (artifact.kind === "markdown") return { ...artifact, content: `${artifact.content.trimEnd()}\n\n${AGENT_PARAGRAPH}\n` };
+  return null;
 }
 
 /** What the fixture's "agent" does to a canvas: renames the second frame and removes the third. */
@@ -76,18 +99,18 @@ function OwnCoverSave({ artifact, children }: { artifact: ArtifactDto; children:
 }
 
 function AgentSave({ artifact, children }: { artifact: ArtifactDto; children: ReactNode }) {
-  const saveOf = useCallback((artifactId: string) => (artifactId === artifact.id && artifact.kind === "canvas" ? { ...artifact, content: canvasAfterAgent(artifact.content) } : null), [artifact]);
+  const saveOf = useCallback((artifactId: string) => (artifactId === artifact.id ? agentSaveOf(artifact) : null), [artifact]);
   const loader = useAgentSave(saveOf);
-  return <CatchUpProvider loader={loader}>{children}</CatchUpProvider>;
+  return <CatchUpProvider loader={loader} listen={listenInWindow}>{children}</CatchUpProvider>;
 }
 
 /**
- * The artifact page's fixture. `agent`: an agent's save of this canvas
- * waits for the editor's first check. `own-save`: the server holds this
+ * The artifact page's fixture. `agent`: an agent's save of this canvas or
+ * document waits for the editor's first check, and the test can announce it. `own-save`: the server holds this
  * tab's own cover save, and a button makes that save. null: no loader, as
  * on a page that never turned catching up on.
  */
-export function CanvasCatchUp({ artifact, mode, children }: { artifact: ArtifactDto; mode: FixtureCatchUp; children: ReactNode }) {
+export function PageCatchUp({ artifact, mode, children }: { artifact: ArtifactDto; mode: FixtureCatchUp; children: ReactNode }) {
   if (mode === "agent") return <AgentSave artifact={artifact}>{children}</AgentSave>;
   if (mode === "own-save") return <OwnCoverSave artifact={artifact}>{children}</OwnCoverSave>;
   return children;

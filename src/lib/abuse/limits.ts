@@ -55,6 +55,13 @@ export const rateLimits = {
    */
   catchUp: { limit: 600, windowSeconds: hour },
   /**
+   * Live save streams opened per user per hour (src/lib/live). An open,
+   * visible editor holds one stream, which the server ends every
+   * LIVE_STREAM_MS and the browser opens again, so about 13 an hour per
+   * editor, plus one each time its tab comes back; this is the runaway cap.
+   */
+  liveSaves: { limit: 600, windowSeconds: hour },
+  /**
    * MCP `initialize` requests whose clientInfo is stored, per user per hour.
    * Over the limit the request still runs; only the clientInfo is not stored,
    * so a client that renames itself on every connect cannot churn the row.
@@ -310,6 +317,7 @@ export const rateLimitMessages: Record<RateLimitName, string> = {
   harnessChoice: "You have changed agent labels a lot in the last hour.",
   editLease: "Your editors have said you are typing a lot in the last hour.",
   catchUp: "Your open artifacts have checked for changes a lot in the last hour.",
+  liveSaves: "Your open artifacts have asked for live updates a lot in the last hour.",
   clientInfoRecord: "Your agents have connected a lot in the last hour.",
   readByUser: "You have read a lot of artifacts in the last hour.",
   readByToken: "This connection has read a lot in the last hour.",

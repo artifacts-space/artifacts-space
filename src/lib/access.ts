@@ -123,10 +123,14 @@ export async function canEditRecord(editorId: string, record: ArtifactMetaRecord
 
 /**
  * An artifact the editor may edit, without its content: for changes that
- * never touch content, such as its "Made with" label. Null otherwise.
+ * never touch content, such as its "Made with" label, or for hearing of its
+ * saves (src/lib/live). By internal id, or `{ publicId }` for a route that
+ * names it in its address. Null otherwise.
  */
-export async function getEditableArtifactMeta(editorId: string, artifactId: string): Promise<ArtifactMetaRecord | null> {
-  const [record] = await getDb().select(artifactMetaColumns()).from(artifact).where(eq(artifact.id, artifactId)).limit(1);
+export async function getEditableArtifactMeta(editorId: string, key: string | { publicId: string }): Promise<ArtifactMetaRecord | null> {
+  if (typeof key !== "string" && !isPublicId(key.publicId)) return null;
+  const where = typeof key === "string" ? eq(artifact.id, key) : eq(artifact.publicId, key.publicId);
+  const [record] = await getDb().select(artifactMetaColumns()).from(artifact).where(where).limit(1);
   if (!record) return null;
   return (await canEditRecord(editorId, record)) ? record : null;
 }

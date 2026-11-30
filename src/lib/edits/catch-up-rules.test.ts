@@ -1,30 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { CATCH_UP_GAP_MS, CATCH_UP_STALE_MS, catchesUp, catchUpWords, shouldCatchUp, takesAnswer, type CatchUpCheck, type EditorMoment } from "./catch-up-rules";
+import { ACTIVE_EDIT_MS, CATCH_UP_GAP_MS, CATCH_UP_STALE_MS, catchUpWords, heldWords, holdEndsIn, holdsNewer, shouldCatchUp, takesAnswer, type CatchUpCheck, type EditorMoment } from "./catch-up-rules";
 
-const ready: CatchUpCheck = { kind: "canvas", stored: true, visible: true, unsaved: false, running: false, lastStartedAt: null, now: 1_000_000 };
+const ready: CatchUpCheck = { stored: true, visible: true, unsaved: false, running: false, lastStartedAt: null, now: 1_000_000 };
 const agent = { handle: "ann", harness: { id: "claude-code" as const, name: "Claude Code" } };
 const frames = (names: string[], removed = 0) => ({ changed: names.map((name, index) => ({ id: `frame-${String(index)}`, name })), removed });
 
-describe("catchesUp", () => {
-  it("should catch up canvases and interfaces, and leave documents and other formats to a reload", () => {
-    expect(["canvas", "ui"].map(catchesUp)).toEqual([true, true]);
-    expect(["markdown", "text", "code", "csv", "json", "svg", "mermaid", "file"].map(catchesUp)).toEqual(Array.from({ length: 8 }, () => false));
-  });
-});
-
 describe("shouldCatchUp", () => {
-  it("should ask when a saved canvas comes back with nothing unsaved", () => {
+  it("should ask when a saved artifact comes back with nothing unsaved, in any format", () => {
     expect(shouldCatchUp(ready)).toBe(true);
-    expect(shouldCatchUp({ ...ready, kind: "ui" })).toBe(true);
   });
 
   it("should never ask while the editor holds unsaved changes, so a newer save cannot replace typing", () => {
     expect(shouldCatchUp({ ...ready, unsaved: true })).toBe(false);
   });
 
-  it("should not ask for a document, a blank page, a hidden tab, or while a check runs", () => {
-    expect(shouldCatchUp({ ...ready, kind: "markdown" })).toBe(false);
+  it("should not ask for a blank page, a hidden tab, or while a check runs", () => {
     expect(shouldCatchUp({ ...ready, stored: false })).toBe(false);
     expect(shouldCatchUp({ ...ready, visible: false })).toBe(false);
     expect(shouldCatchUp({ ...ready, running: true })).toBe(false);
@@ -35,9 +26,43 @@ describe("shouldCatchUp", () => {
     expect(shouldCatchUp({ ...ready, lastStartedAt: ready.now - CATCH_UP_GAP_MS })).toBe(true);
   });
 
+  it("should ask for a save the server announced even within the gap, but never over unsaved changes or a hidden tab", () => {
+    const soon = { ...ready, lastStartedAt: ready.now - 1, heard: true };
+    expect(shouldCatchUp(soon)).toBe(true);
+    expect(shouldCatchUp({ ...soon, unsaved: true })).toBe(false);
+    expect(shouldCatchUp({ ...soon, visible: false })).toBe(false);
+    expect(shouldCatchUp({ ...soon, running: true })).toBe(false);
+  });
+
   it("should stop waiting for a check that never answered", () => {
     expect(shouldCatchUp({ ...ready, running: true, lastStartedAt: ready.now - CATCH_UP_STALE_MS + 1 })).toBe(false);
     expect(shouldCatchUp({ ...ready, running: true, lastStartedAt: ready.now - CATCH_UP_STALE_MS })).toBe(true);
+  });
+});
+
+describe("holdsNewer", () => {
+  const now = 1_000_000;
+
+  it("should hold a newer save while the person changed the artifact moments ago in the focused window", () => {
+    expect(holdsNewer({ editedAt: now - 1, focused: true, now })).toBe(true);
+    expect(holdsNewer({ editedAt: now - ACTIVE_EDIT_MS + 1, focused: true, now })).toBe(true);
+  });
+
+  it("should show a newer save once the person paused, never typed, or went to another window", () => {
+    expect(holdsNewer({ editedAt: now - ACTIVE_EDIT_MS, focused: true, now })).toBe(false);
+    expect(holdsNewer({ editedAt: null, focused: true, now })).toBe(false);
+    expect(holdsNewer({ editedAt: now - 1, focused: false, now })).toBe(false);
+  });
+
+  it("should ask again for a held save once the pause is long enough", () => {
+    expect(holdEndsIn(now - 1000, now)).toBe(ACTIVE_EDIT_MS - 1000);
+    expect(holdEndsIn(now - ACTIVE_EDIT_MS - 1, now)).toBe(0);
+    expect(holdEndsIn(null, now)).toBe(0);
+  });
+
+  it("should say who saved and that it shows when the person pauses", () => {
+    expect(heldWords(agent)).toBe("Claude Code saved a newer version while you were typing. It shows when you pause.");
+    expect(heldWords(null)).toBe("Someone saved a newer version while you were typing. It shows when you pause.");
   });
 });
 
@@ -86,5 +111,10 @@ describe("catchUpWords", () => {
   it("should name a person by handle when they saved in the web app, and say Someone when nobody is known", () => {
     expect(catchUpWords({ kind: "ui", changedBy: { handle: "ann", harness: null }, frames: null })).toBe("@ann changed this interface. This is the new version.");
     expect(catchUpWords({ kind: "ui", changedBy: null, frames: null })).toBe("Someone changed this interface. This is the new version.");
+  });
+
+  it("should call a Markdown artifact a document, and any other format an artifact", () => {
+    expect(catchUpWords({ kind: "markdown", changedBy: agent, frames: null })).toBe("Claude Code changed this document. This is the new version.");
+    expect(catchUpWords({ kind: "csv", changedBy: agent, frames: null })).toBe("Claude Code changed this artifact. This is the new version.");
   });
 });

@@ -334,6 +334,9 @@ async function restoreOlderVersion(page: Page) {
 test("should restore from History right after a theme change, and still refuse when someone else saved meanwhile", async ({ page }, testInfo) => {
   await signIn(page);
   const publicId = await seed(`Header restore ${testInfo.project.name}`);
+  // The page would hear the other save as it lands and catch up (live saves). The stream is turned away
+  // with a 204, which tells the browser not to open it again, so the page has not seen that save.
+  await page.route(`**/api/artifacts/${publicId}/saves`, (route) => route.fulfill({ status: 204 }));
   await page.goto(`/artifact/${publicId}`);
   await expect(page.getByRole("textbox", { name: "Title" })).toBeVisible();
 
