@@ -1,5 +1,6 @@
 import { smallestFontSize } from "@/lib/svg-text-size";
 
+import { adaptAuthorColors, readableTextOn } from "./mermaid-author-colors";
 import { diagramLayout, diagramThemeCss, diagramThemeVariables, type DiagramPalette } from "./mermaid-theme";
 
 /** A rendered diagram: SVG text, the size its viewBox asks for, and its smallest font size in user units. */
@@ -48,19 +49,40 @@ function shrinkMarker(marker: Element) {
   marker.setAttribute("markerHeight", round(height * markerScale));
 }
 
+/** The `fill` an author's `style` gave a shape, from its inline style attribute. */
+const inlineFill = /(?:^|;)\s*fill\s*:\s*([^;!]+?)\s*(?:!important)?\s*(?:;|$)/i;
+
+/**
+ * Mermaid draws a subgraph's title in the diagram's text color and ignores
+ * the `color` of a `style` for it, so a subgraph the author filled can end up
+ * with a title the fill hides. Each title takes the text color that reads on
+ * the fill its subgraph has.
+ */
+function colorClusterTitles(doc: Document, palette: DiagramPalette) {
+  for (const cluster of Array.from(doc.querySelectorAll("g.cluster"))) {
+    const fill = inlineFill.exec(cluster.querySelector(":scope > rect")?.getAttribute("style") ?? "")?.[1];
+    const color = fill ? readableTextOn(fill, palette) : null;
+    if (!color) continue;
+    for (const text of Array.from(cluster.querySelectorAll(":scope > g.cluster-label text"))) text.setAttribute("style", `fill:${color}`);
+  }
+}
+
 /**
  * Finishes Mermaid's SVG: shrinks every arrowhead marker (the viewBox and refX
- * stay, so each tip still lands on its line's end) and adds the embedded font
- * rule, which Mermaid drops from themeCSS. The font comes from our own origin.
+ * stay, so each tip still lands on its line's end), gives subgraph titles a
+ * color that reads on their fill, and adds the embedded font rule, which
+ * Mermaid drops from themeCSS. The font comes from our own origin.
  */
-function refineSvg(svg: string, fontFace: string): string {
+function refineSvg(svg: string, style: DiagramStyle): string {
+  const { fontFace, palette } = style;
   const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
   if (doc.querySelector("parsererror")) return svg;
   for (const marker of Array.from(doc.querySelectorAll("marker"))) shrinkMarker(marker);
+  colorClusterTitles(doc, palette);
   if (fontFace) {
-    const style = doc.createElementNS("http://www.w3.org/2000/svg", "style");
-    style.textContent = fontFace;
-    doc.documentElement.prepend(style);
+    const fontStyle = doc.createElementNS("http://www.w3.org/2000/svg", "style");
+    fontStyle.textContent = fontFace;
+    doc.documentElement.prepend(fontStyle);
   }
   return new XMLSerializer().serializeToString(doc.documentElement);
 }
@@ -81,8 +103,8 @@ async function renderNow(code: string, style: DiagramStyle): Promise<RenderedDia
     ...diagramLayout(style.fontFamily),
   });
   counter += 1;
-  const { svg } = await mermaid.render(`artifact-mermaid-${String(counter)}`, code);
-  const refined = refineSvg(svg, style.fontFace);
+  const { svg } = await mermaid.render(`artifact-mermaid-${String(counter)}`, adaptAuthorColors(code, style.palette));
+  const refined = refineSvg(svg, style);
   return { svg: refined, ...viewBoxSize(refined), smallestFont: smallestFontSize(refined) };
 }
 

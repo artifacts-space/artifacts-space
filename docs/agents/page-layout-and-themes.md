@@ -97,6 +97,23 @@ workspace's panes still theme the document alone.
 `e2e/artifact-page-share.spec.ts` (`/dev/artifact-share?theme=ink`) checks a
 dialog and a toast; `e2e/artifact-theme-overlays-db.spec.ts` the real page.
 
+A Mermaid diagram draws from the theme's tokens (`mermaid-palette.ts`), but
+an author also sets colors in the source (`style`, `classDef`, a sequence
+`rect`), written while looking at a white page. Left alone they gave a
+half-light diagram in dark mode: light subgraph fills with the subgraph's
+light title on them, beside dark nodes (the owner, 2026-11-30). Every draw
+passes the source through `adaptAuthorColors`
+(`src/components/artifact-view/mermaid-author-colors.ts`, pure): on a dark
+page light fills become dark tints of the same hue, outlines are lifted, and
+text is turned light; on any page a label that misses 4.5:1 on its fill is
+moved until it holds, and a fill with no text color gets one. Mermaid
+ignores a subgraph's `color`, so `colorClusterTitles` in `mermaid-render.ts`
+sets each filled subgraph's title color from its fill. The same renderer
+draws the read view, the editor's block, and the Mermaid format, so a new
+color rule goes in those two files, never in a view. `e2e/mermaid-contrast.spec.ts`
+(`/dev/mermaid-colors`) reads every label's painted color against the fill
+under it, in light and dark, under the site look and four presets.
+
 ## Covers
 
 Artifact covers live in `src/lib/covers` (gradients, parsing, reposition
