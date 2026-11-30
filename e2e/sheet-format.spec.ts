@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./support/test";
 import { openGallery } from "./support/gallery";
+import { textPlacement } from "./support/sheet-cells";
 
 /**
  * Sheet formatting: banded rows and each column's alignment. Readers see
@@ -11,7 +12,6 @@ import { openGallery } from "./support/gallery";
  */
 
 const background = (element: Locator) => element.evaluate((node) => getComputedStyle(node).backgroundColor);
-const justify = (element: Locator) => element.evaluate((node) => getComputedStyle(node).justifyContent);
 const row = (grid: Locator, index: number) => grid.locator(`[role=row][aria-rowindex="${String(index + 2)}"]`);
 
 async function openEditorSheet(page: Page, query = "") {
@@ -30,9 +30,9 @@ test("should show a saved banding and column alignment to a reader without the c
 
   expect(await background(row(grid, 1)), "every other row is tinted").not.toBe(await background(row(grid, 0)));
   // name is centered, amount (numbers) is left as chosen, id (numbers) stays right on auto.
-  expect(await justify(row(grid, 0).getByRole("gridcell").nth(1))).toBe("center");
-  expect(await justify(row(grid, 0).getByRole("gridcell").nth(2))).toBe("normal");
-  expect(await justify(row(grid, 0).getByRole("gridcell").nth(0))).toBe("flex-end");
+  expect(await textPlacement(row(grid, 0).getByRole("gridcell").nth(1))).toBe("center");
+  expect(await textPlacement(row(grid, 0).getByRole("gridcell").nth(2))).toBe("left");
+  expect(await textPlacement(row(grid, 0).getByRole("gridcell").nth(0))).toBe("right");
 
   await expect(specimen.getByRole("button", { name: "Banding" })).toHaveCount(0);
   await grid.getByRole("button", { name: "Sort and filter name" }).click({ force: true });
@@ -68,10 +68,10 @@ test("should align a column's cells when an editor picks an alignment from its m
 
   await align.getByRole("button", { name: "Align center" }).click();
   await expect(align.getByRole("button", { name: "Align center" })).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(() => justify(cell)).toBe("center");
+  await expect.poll(() => textPlacement(cell)).toBe("center");
 
   await align.getByRole("button", { name: "Align automatically" }).click();
-  await expect.poll(() => justify(cell)).not.toBe("center");
+  await expect.poll(() => textPlacement(cell)).toBe("left");
 });
 
 test("should say so once and put the saved formatting back when a change does not save", async ({ page }) => {
