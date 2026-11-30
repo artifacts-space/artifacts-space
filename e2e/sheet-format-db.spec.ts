@@ -2,6 +2,7 @@ import type { Locator } from "@playwright/test";
 import { expect, test } from "./support/test";
 
 import { closeInlineEditDb, storedSheetFormat } from "./support/inline-edit-db";
+import { textPlacement } from "./support/sheet-cells";
 import { cleanUp, createTestArtifact, createTestUser, localDatabaseEnabled, localDatabaseSkipReason, readyDevUser } from "./support/local-db";
 
 /**
@@ -24,7 +25,6 @@ test.afterAll(async () => {
 });
 
 const background = (element: Locator) => element.evaluate((node) => getComputedStyle(node).backgroundColor);
-const justify = (element: Locator) => element.evaluate((node) => getComputedStyle(node).justifyContent);
 const row = (grid: Locator, index: number) => grid.locator(`[role=row][aria-rowindex="${String(index + 2)}"]`);
 
 test("should save banding and alignment for every reader when an editor sets them, with no new version", async ({ page, browser }) => {
@@ -52,7 +52,7 @@ test("should save banding and alignment for every reader when an editor sets the
   const readerGrid = reader.getByRole("grid", { name: "CSV table" });
   await expect(row(readerGrid, 1)).toBeVisible();
   expect(await background(row(readerGrid, 1))).not.toBe(await background(row(readerGrid, 0)));
-  expect(await justify(row(readerGrid, 0).getByRole("gridcell").first())).toBe("flex-end");
+  expect(await textPlacement(row(readerGrid, 0).getByRole("gridcell").first())).toBe("right");
   await expect(reader.getByRole("button", { name: "Banding" })).toHaveCount(0);
   await reader.close();
 });
