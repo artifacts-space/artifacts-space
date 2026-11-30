@@ -1,7 +1,8 @@
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { account, team, teamInvitation, user } from "@/db/schema";
+import { mailboxKey } from "@/lib/auth/mailbox-key-rules";
 import { credentialProviderId } from "@/lib/auth/password-sign-in-rules";
 
 import type { InvitationRecord } from "./invitation-queries";
@@ -84,7 +85,7 @@ export async function consumeInvitationLink(invitationId: string, tokenHash: str
 }
 
 /**
- * Whether the account with this address, if any, signs in only with a
+ * Whether an account at this address's inbox, if any, signs in with a
  * password (test logins the owner made). Such accounts never get an emailed
  * sign-in link (skipLinksForPasswordAccounts), so an invitation link does
  * not sign them in either.
@@ -94,7 +95,7 @@ export async function addressSignsInWithPassword(email: string): Promise<boolean
     .select({ id: account.id })
     .from(account)
     .innerJoin(user, eq(user.id, account.userId))
-    .where(and(sql`lower(${user.email}) = ${email.toLowerCase()}`, eq(account.providerId, credentialProviderId)))
+    .where(and(eq(user.mailboxKey, mailboxKey(email)), eq(account.providerId, credentialProviderId)))
     .limit(1);
   return row !== undefined;
 }

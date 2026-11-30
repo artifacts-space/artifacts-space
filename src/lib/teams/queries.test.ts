@@ -17,13 +17,19 @@ const db = drizzle({ client: neon(fakeDatabaseUrl()) });
 const selfCompare = /"(\w+)" = "\1"(?!\.)/;
 
 describe("viewerInvitationsQuery", () => {
-  it("should read only open invitations addressed to the viewer's address, whatever its letter case", () => {
+  it("should read only open invitations addressed to the viewer's inbox, by its mailbox key", () => {
     const { sql, params } = viewerInvitationsQuery(db, { id: "user-1", email: "Kim@Example.com" }).toSQL();
-    expect(sql).toMatch(/lower\("team_invitation"\."email"\) = \$\d+/);
+    expect(sql).toMatch(/"team_invitation"\."mailbox_key" = \$\d+/);
     expect(sql).toMatch(/"team_invitation"\."status" = \$\d+/);
     expect(sql).toMatch(/"team_invitation"\."expires_at" > \$\d+/);
     expect(params).toEqual(expect.arrayContaining(["kim@example.com", "pending"]));
     expect(params).not.toContain("Kim@Example.com");
+  });
+
+  it("should match Gmail spellings of one inbox through the key, and never compare the key column with itself", () => {
+    const { sql, params } = viewerInvitationsQuery(db, { id: "user-1", email: "Kim.Smith+work@googlemail.com" }).toSQL();
+    expect(params).toContain("kimsmith@gmail.com");
+    expect(sql).not.toMatch(selfCompare);
   });
 
   it("should leave out teams the viewer is in with a join on their own membership row", () => {

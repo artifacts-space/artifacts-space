@@ -27,6 +27,20 @@ rules apply here too. Read this before you change sign-in (GitHub, Google, passw
   - Each provider is configured only when both its values are set, not blank,
     and not `replace-with-…`. Google is also off on Vercel previews
     (`VERCEL_ENV=preview`), whose URLs are not registered redirect URIs.
+  - One Gmail inbox is one account (the owner, 30 Nov 2026). Better Auth
+    looks people up by exact address, apart from case, so
+    `src/lib/auth/gmail-mailbox-sign-in.ts` hands it the existing
+    account's spelling first: Google's `mapProfileToUser`
+    (`googleMailboxProfile`) and a before hook on the sign-in link request
+    (`gmailMailboxSignIn`, so the link goes to the account's spelling of
+    the same inbox) do it when the address is at `gmail.com` or
+    `googlemail.com`, no account has it exactly, and an account whose
+    address is confirmed reaches the same inbox (`mailboxSpelling`,
+    `mailbox_key` column). Better Auth's linking rules above then apply
+    unchanged. An unconfirmed account is never chosen, an address Google
+    did not verify borrows nothing, and no other domain is loosened. The
+    per-address sign-in link limits count per inbox (`magicLinkChecks`).
+    GitHub sign-in does not do this yet.
   - `social-account-linking.test.ts` and `social-sign-in-hardening.test.ts`
     run Better Auth in memory from the start request through the provider
     callback, with the providers' endpoints stubbed (`social-auth-harness.ts`).
@@ -324,3 +338,19 @@ rules apply here too. Read this before you change sign-in (GitHub, Google, passw
     with no answer in that time it stops being busy and shows the refusal's
     message, which names GitHub and Google. Keep any new sender of the
     sign-in link request behind the same wait.
+- A team invitation's emailed link signs the invited person in (see
+  Invitations in workspaces-and-teams.md for the whole flow). The sign-in
+  itself is Better Auth's emailed-link sign-in, asked for and followed by
+  the server in one call (`signInAsProvenAddress`): the link is caught in
+  that call (`catchSignInLink`, an AsyncLocalStorage that only server code
+  enters, so a link asked for over HTTP is always emailed) and never
+  emailed, logged, or kept. It runs only after the invitation link's own
+  one-use secret was used up, for the address the invitation went to, so
+  it creates accounts through the same user hooks, confirms the address
+  the same way, and refuses password and agent accounts the same way as a
+  sign-in link does. It is not a sign-in link request: the bot check and
+  the sign-in link limits guard emails sent to strangers, and this sends
+  none; `invitationLinkByNetwork` limits it instead. Sign-in links are
+  still stored as Better Auth issues them (`storeToken` is its default,
+  "plain"); they live 10 minutes. The invitation secret is stored only as
+  a hash.

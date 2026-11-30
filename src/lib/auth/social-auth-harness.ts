@@ -6,6 +6,8 @@ import { hashPassword } from "better-auth/crypto";
 import { magicLink } from "better-auth/plugins";
 import { expect, vi } from "vitest";
 
+import { gmailMailboxSignIn, type MailboxAccountFinder } from "./gmail-mailbox-sign-in";
+import { mailboxKey } from "./mailbox-key-rules";
 import { passwordSignInGuard, skipLinksForPasswordAccounts } from "./password-sign-in-options";
 import { credentialProviderId, emailAndPasswordOptions, passwordPathsDisabledOverHttp } from "./password-sign-in-rules";
 import { accountHooks, accountLinking, socialProviders, socialSignInGuard, validateUserInfo } from "./social-auth-options";
@@ -48,19 +50,34 @@ export function emptyTables(): Tables {
 /** Every magic link the test instances "emailed", newest last. */
 export const sentLinks: string[] = [];
 
-/** Better Auth with the same social and password options as src/lib/auth/server.ts. */
+/** The accounts at an address's inbox, oldest first, read from the memory tables as accountsAtMailbox reads Postgres. */
+export function memoryMailboxFinder(tables: Tables): MailboxAccountFinder {
+  return (address) => Promise.resolve(
+    tables.user
+      .filter((row) => mailboxKey(row.email) === mailboxKey(address))
+      .sort((a, b) => Number(a.createdAt) - Number(b.createdAt))
+      .map((row) => ({ email: row.email, emailVerified: row.emailVerified })),
+  );
+}
+
+/** Better Auth with the same social, password, and Gmail inbox options as src/lib/auth/server.ts. */
 export function createTestAuth(tables: Tables) {
   return betterAuth({
     baseURL: origin,
     secret: "social-linking-test-secret-0123456789abcdef",
     database: memoryAdapter(tables),
     emailAndPassword: emailAndPasswordOptions,
-    socialProviders: socialProviders(env),
+    socialProviders: socialProviders(env, memoryMailboxFinder(tables)),
     account: { accountLinking },
     user: { validateUserInfo },
     databaseHooks: { account: accountHooks },
     disabledPaths: passwordPathsDisabledOverHttp,
-    plugins: [magicLink({ sendMagicLink: skipLinksForPasswordAccounts(({ url }: { email: string; url: string }) => { sentLinks.push(url); return Promise.resolve(); }) }), socialSignInGuard(), passwordSignInGuard()],
+    plugins: [
+      magicLink({ sendMagicLink: skipLinksForPasswordAccounts(({ url }: { email: string; url: string }) => { sentLinks.push(url); return Promise.resolve(); }) }),
+      gmailMailboxSignIn(memoryMailboxFinder(tables)),
+      socialSignInGuard(),
+      passwordSignInGuard(),
+    ],
     // Vitest runs count as tests, where Better Auth skips its callbackURL check unless told otherwise.
     advanced: { disableOriginCheck: false },
   });

@@ -15,7 +15,7 @@ import { getSession } from "@/lib/session";
 import { addressSignsInWithPassword, findInvitationByLink, consumeInvitationLink, type LinkedInvitation } from "@/lib/teams/invitation-link-queries";
 import { invitationLinkPlan, invitationLinkRefusal, invitationLinkState, isInvitationLinkToken, type InvitationLinkState, type InvitationLinkViewer } from "@/lib/teams/invitation-link-rules";
 import { hashInvitationLinkToken } from "@/lib/teams/invitation-link-token";
-import { isInTeam } from "@/lib/teams/invitation-queries";
+import { addressInvitationTo, isInTeam } from "@/lib/teams/invitation-queries";
 import { invitationRefusal } from "@/lib/teams/invitation-rules";
 
 import type { JoinedTeam } from "./actions";
@@ -75,43 +75,59 @@ export async function previewInvitationLinkAction(input: z.input<typeof linkSche
   }
 }
 
+/** The session to join with: its headers and the address of its account. */
+interface JoinSession {
+  headers: Headers;
+  email: string;
+}
+
 /**
- * Headers for the join: the current session's when the viewer is already
- * the confirmed invited address, else a new session for the invited
- * address, ending the current one first when asked. Null when no session
- * could be made.
+ * The session for the join: the current one when the viewer is already the
+ * confirmed invited inbox, else a new session for the invited address,
+ * ending the current one first when asked. Null when no session could be
+ * made.
  */
-async function sessionForJoin(plan: { kind: "accept" } | { kind: "sign-in"; endCurrentSession: boolean }, email: string, requestHeaders: Headers): Promise<Headers | null> {
-  if (plan.kind === "accept") return requestHeaders;
-  if (plan.endCurrentSession) await getAuth().api.signOut({ headers: requestHeaders });
-  return signInAsProvenAddress(getAuth().api, email, requestHeaders);
+async function sessionForJoin(plan: { kind: "accept" } | { kind: "sign-in"; endCurrentSession: boolean }, email: string, current: { headers: Headers; viewerEmail: string | null }): Promise<JoinSession | null> {
+  if (plan.kind === "accept") return current.viewerEmail ? { headers: current.headers, email: current.viewerEmail } : null;
+  if (plan.endCurrentSession) await getAuth().api.signOut({ headers: current.headers });
+  return signInAsProvenAddress(getAuth().api, email, current.headers);
+}
+
+/** What a press of Join will do, or the words for why it does nothing. Uses nothing up. */
+async function planJoin(link: Awaited<ReturnType<typeof readLink>>, switchAccount: boolean) {
+  const plan = invitationLinkPlan(link.state, link.viewer, switchAccount);
+  if (plan.kind === "refuse" || !link.invitation) return { refusal: invitationLinkRefusal(plan.kind === "refuse" ? plan.state : "dead") };
+  if (plan.kind === "sign-in" && (await addressSignsInWithPassword(link.invitation.email))) {
+    return { refusal: "This address signs in with a password. Sign in, then join from this page." };
+  }
+  return { plan, invitation: link.invitation };
 }
 
 /**
  * Joins the team with an invitation link, in one press: signs in as the
  * invited address when needed (creating the account, confirming the
  * address), uses the link up, and accepts the invitation through Better
- * Auth. Signed in as another address, it does nothing unless the person
+ * Auth. Signed in as another inbox, it does nothing unless the person
  * chose to switch (`switchAccount`); then it ends that session first. The
  * address signed in is always the one the invitation went to, read from
- * the database, never from the request.
+ * the database, never from the request, or a confirmed account's other
+ * Gmail spelling of that same inbox (addressInvitationTo).
  */
 export async function joinWithInvitationLinkAction(input: z.input<typeof joinSchema>): Promise<ActionResult<JoinedTeam>> {
   try {
     const { switchAccount } = joinSchema.parse(input);
     const link = await readLink(input);
-    const plan = invitationLinkPlan(link.state, link.viewer, switchAccount);
-    if (plan.kind === "refuse" || !link.invitation) return { success: false, error: invitationLinkRefusal(plan.kind === "refuse" ? plan.state : "dead") };
-    if (plan.kind === "sign-in" && (await addressSignsInWithPassword(link.invitation.email))) {
-      return { success: false, error: "This address signs in with a password. Sign in, then join from this page." };
-    }
+    const planned = await planJoin(link, switchAccount);
+    if ("refusal" in planned) return { success: false, error: planned.refusal };
+    const { plan, invitation } = planned;
     const email = await consumeInvitationLink(link.invitationId, link.tokenHash, new Date());
     if (!email) return { success: false, error: invitationLinkRefusal("dead") };
-    const joinHeaders = await sessionForJoin(plan, email, link.requestHeaders);
-    if (!joinHeaders) return { success: false, error: "We could not sign you in with this link. Sign in, then join from this page." };
-    await getAuth().api.acceptInvitation({ body: { invitationId: link.invitationId }, headers: joinHeaders });
+    const joined = await sessionForJoin(plan, email, { headers: link.requestHeaders, viewerEmail: link.viewer?.email ?? null });
+    if (!joined) return { success: false, error: "We could not sign you in with this link. Sign in, then join from this page." };
+    await addressInvitationTo(link.invitationId, joined.email);
+    await getAuth().api.acceptInvitation({ body: { invitationId: link.invitationId }, headers: joined.headers });
     revalidatePath("/teams");
-    return { success: true, data: { slug: link.invitation.teamSlug } };
+    return { success: true, data: { slug: invitation.teamSlug } };
   } catch (error) {
     return { success: false, error: invitationRefusal(apiErrorCode(error)) ?? actionErrorMessage(error, "The invitation could not be accepted. Please try again.") };
   }

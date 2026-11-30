@@ -158,6 +158,33 @@ export async function resetInviterLimits(userId: string): Promise<void> {
   await db().query(`delete from rate_limit_bucket where key = any($1)`, [[`teamInviteByUserHour:${userId}`, `teamInviteByUserDay:${userId}`]]);
 }
 
+/**
+ * A confirmed account at a Gmail address, for the checks that Gmail spellings
+ * of one inbox reach one account: Gmail rules apply only to gmail.com, so
+ * these rows cannot use @example.com. The address starts with `e2e.` and
+ * deleteGmailTestUsers removes it, with its personal team.
+ */
+export async function createGmailTestUser(): Promise<{ id: string; email: string; local: string }> {
+  const id = randomUUID();
+  const local = `e2e.kim.${id.slice(0, 8)}`;
+  const email = `${local}@gmail.com`;
+  await db().query(`insert into "user" (id, name, email, email_verified) values ($1, 'Gmail e2e', $2, true)`, [id, email]);
+  return { id, email, local };
+}
+
+/** Deletes Gmail test accounts made by createGmailTestUser (and their personal teams), by id; only `e2e.` Gmail addresses. */
+export async function deleteGmailTestUsers(ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await db().query(`delete from team where personal and created_by = any($1)`, [ids]);
+  await db().query(`delete from "user" where id = any($1) and email like 'e2e.%@gmail.com'`, [ids]);
+}
+
+/** Every account whose address reaches this inbox (its mailbox key). */
+export async function accountsAtInbox(email: string): Promise<{ id: string; email: string }[]> {
+  const result = await db().query<{ id: string; email: string }>(`select id, email from "user" where mailbox_key = mailbox_key($1) order by created_at`, [email]);
+  return result.rows;
+}
+
 /** Closes this file's pool. */
 export async function closeInviteDb(): Promise<void> {
   await pool?.end();

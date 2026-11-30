@@ -4,6 +4,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "@/db";
 import { teamRole, teamRoleAssignment } from "@/db/roles-schema";
 import { agent, team, teamInvitation, teamMember, user } from "@/db/schema";
+import { mailboxKey } from "@/lib/auth/mailbox-key-rules";
 
 import { effectiveRoleKey, loadTeamRoles, resolveActor, type TeamRoleView } from "./capabilities";
 import { builtInRoleNames, type ActorKind, type TeamActor, type TeamCapability } from "./capability-rules";
@@ -271,7 +272,8 @@ export async function listPendingInvitationsByTeam(teamIds: readonly string[], n
   const byTeam = new Map<string, PendingInvitationDetail[]>(teamIds.map((teamId) => [teamId, []]));
   if (teamIds.length === 0) return byTeam;
   const shownSince = new Date(now.getTime() - EXPIRED_INVITATION_DAYS * MS_PER_DAY);
-  const email = sql<string>`lower(${teamInvitation.email})`;
+  // One key per inbox: Gmail spellings of one inbox are one invitee (mailbox-key-rules.ts).
+  const email = sql<string>`${teamInvitation.mailboxKey}`;
   const [rows, newest] = await Promise.all([
     pendingInvitationsQuery(getDb(), teamIds, shownSince),
     getDb()
@@ -280,7 +282,7 @@ export async function listPendingInvitationsByTeam(teamIds: readonly string[], n
       .where(inArray(teamInvitation.teamId, [...teamIds]))
       .groupBy(teamInvitation.teamId, email),
   ]);
-  // The newest invitation to each address (lowercased) in any state, and the listed rows, team by team.
+  // The newest invitation to each inbox (mailbox_key) in any state, and the listed rows, team by team.
   const newestByTeam = new Map<string, Map<string, Date>>();
   for (const row of newest) entryOf(newestByTeam, row.teamId, () => new Map<string, Date>()).set(row.email, row.createdAt);
   const rowsByTeam = new Map<string, (PendingRow & { expired: boolean })[]>();
@@ -334,7 +336,7 @@ const inviteeColumns = {
 
 function inviteeCondition(email: string) {
   return and(
-    sql`lower(${teamInvitation.email}) = ${email.toLowerCase()}`,
+    eq(teamInvitation.mailboxKey, mailboxKey(email)),
     eq(teamInvitation.status, "pending"),
     gt(teamInvitation.expiresAt, new Date()),
   );
@@ -385,7 +387,7 @@ export async function listInvitationsForViewer(userId: string): Promise<InviteeN
   return inviteeNoticeFor({ id: userId, ...row });
 }
 
-/** One open invitation, only when it is addressed to this email address. */
+/** One open invitation, only when it is addressed to the inbox this email address reaches (mailbox-key-rules.ts). */
 export async function getInvitationForEmail(id: string, email: string): Promise<InvitationForInvitee | null> {
   const [row] = await getDb()
     .select(inviteeColumns)

@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   signOut: vi.fn(),
   acceptInvitation: vi.fn(),
   rateLimit: vi.fn(),
+  addressInvitationTo: vi.fn(),
 }));
 
 const requestHeaders = new Headers({ cookie: "better-auth.session_token=viewer", origin: "https://artifacts.space" });
@@ -35,7 +36,7 @@ vi.mock("@/lib/abuse/rate-limit", () => ({ enforceRateLimit: mocks.rateLimit }))
 vi.mock("@/lib/abuse/network-key", () => ({ networkPrefixKey: () => "network" }));
 vi.mock("@/lib/auth/server", () => ({ getAuth: () => ({ api: { signOut: mocks.signOut, acceptInvitation: mocks.acceptInvitation } }) }));
 vi.mock("@/lib/auth/invitation-sign-in", () => ({ signInAsProvenAddress: (_api: unknown, email: string, headers: Headers) => mocks.signIn(email, headers) as unknown }));
-vi.mock("@/lib/teams/invitation-queries", () => ({ isInTeam: mocks.isInTeam }));
+vi.mock("@/lib/teams/invitation-queries", () => ({ isInTeam: mocks.isInTeam, addressInvitationTo: mocks.addressInvitationTo }));
 vi.mock("@/lib/teams/invitation-link-queries", () => ({
   findInvitationByLink: mocks.find,
   consumeInvitationLink: mocks.consume,
@@ -79,7 +80,7 @@ beforeEach(() => {
   mocks.isInTeam.mockResolvedValue(false);
   mocks.passwordAccount.mockResolvedValue(false);
   mocks.consume.mockResolvedValue("ann@example.com");
-  mocks.signIn.mockResolvedValue(invitedHeaders);
+  mocks.signIn.mockResolvedValue({ headers: invitedHeaders, email: "ann@example.com" });
   mocks.acceptInvitation.mockResolvedValue({});
   mocks.rateLimit.mockResolvedValue(undefined);
   linkOpens(invitation);
@@ -184,6 +185,35 @@ describe("joinWithInvitationLinkAction", () => {
 
     expect(result.success).toBe(false);
     expectNothingHappened();
+  });
+
+  it("should join as a confirmed account at another Gmail spelling of the invited inbox, addressing the invitation to it first", async () => {
+    linkOpens({ ...invitation, email: "ann.smith@gmail.com" });
+    mocks.session.mockResolvedValue(signedInAs("annsmith+work@googlemail.com"));
+    const result = await joinWithInvitationLinkAction({ invitationId: "inv-1", token, switchAccount: false });
+
+    expect(result.success).toBe(true);
+    expect(mocks.signIn).not.toHaveBeenCalled();
+    expect(mocks.addressInvitationTo).toHaveBeenCalledWith("inv-1", "annsmith+work@googlemail.com");
+    expect(mocks.addressInvitationTo.mock.invocationCallOrder[0]).toBeLessThan(mocks.acceptInvitation.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it("should treat a dotted address at any other domain as another person", async () => {
+    linkOpens({ ...invitation, email: "a.b@company.com" });
+    for (const other of ["ab@company.com", "a.b+x@company.com"]) {
+      mocks.session.mockResolvedValue(signedInAs(other));
+      const result = await joinWithInvitationLinkAction({ invitationId: "inv-1", token, switchAccount: false });
+      expect(result).toEqual({ success: false, error: "This invitation is for another email address. Choose to switch accounts to join." });
+    }
+    expectNothingHappened();
+    expect(mocks.addressInvitationTo).not.toHaveBeenCalled();
+  });
+
+  it("should address the invitation to the account the link signed in to before it joins", async () => {
+    mocks.signIn.mockResolvedValue({ headers: invitedHeaders, email: "ann@example.com" });
+    await joinWithInvitationLinkAction({ invitationId: "inv-1", token, switchAccount: false });
+
+    expect(mocks.addressInvitationTo).toHaveBeenCalledWith("inv-1", "ann@example.com");
   });
 
   it("should not join when no session could be made", async () => {

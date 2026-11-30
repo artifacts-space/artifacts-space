@@ -2,7 +2,7 @@ import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "./support/test";
 
 import { expectNoAxeViolations } from "./support/a11y";
-import { accountFor, closeInviteDb, invitationLinkFacts, newestInvitationId, resetInvitationLinkLimit, resetInviterLimits, sessionCount, storedTeamRole } from "./support/invite-db";
+import { accountFor, accountsAtInbox, closeInviteDb, createGmailTestUser, deleteGmailTestUsers, invitationLinkFacts, newestInvitationId, resetInvitationLinkLimit, resetInviterLimits, sessionCount, storedTeamRole } from "./support/invite-db";
 import { cleanUp, createTestTeam, createTestUser, deleteReviewerAccounts, deleteTestTeams, localDatabaseEnabled, localDatabaseSkipReason, readyDevUser, testUserEmail } from "./support/local-db";
 
 /**
@@ -13,19 +13,22 @@ import { cleanUp, createTestTeam, createTestUser, deleteReviewerAccounts, delete
  * the account, confirming the address) and joins; a fetch of the link, or
  * opening the page without pressing Join, changes nothing; a used or
  * replaced link opens nothing; and someone signed in as another address
- * chooses before anything changes. Runs on phone and desktop.
+ * chooses before anything changes. An invitation to another Gmail spelling
+ * of an account's inbox joins that account and makes no second one. Runs on
+ * phone and desktop.
  */
 
 test.skip(!localDatabaseEnabled(), localDatabaseSkipReason);
 test.describe.configure({ mode: "serial" });
 
-const seeded = { teamIds: [] as string[], userIds: [] as string[], createdEmails: [] as string[] };
+const seeded = { teamIds: [] as string[], userIds: [] as string[], createdEmails: [] as string[], gmailUserIds: [] as string[] };
 
 test.beforeEach(async () => {
   await resetInvitationLinkLimit();
 });
 
 test.afterAll(async () => {
+  await deleteGmailTestUsers(seeded.gmailUserIds);
   await closeInviteDb();
   await deleteReviewerAccounts(seeded.createdEmails);
   await deleteTestTeams(seeded.teamIds);
@@ -209,4 +212,26 @@ test("should ask someone signed in as another address to choose, and switch only
   expect(await storedTeamRole(team.id, firstAccount?.id ?? ""), "the invitation never joined the other account").toBeNull();
   expect(await sessionCount(firstAccount?.id ?? ""), "the other account's session ended").toBe(0);
   await browserOfFirst.context.close();
+});
+
+test("should join the existing account when the invitation went to another Gmail spelling of its inbox, and make no second account", async ({ page, browser, baseURL }) => {
+  const { team, teamName } = await devTeam(page);
+  const kim = await createGmailTestUser();
+  seeded.gmailUserIds.push(kim.id);
+  // The same inbox, spelled another way: no dots, a + tag, and googlemail.com.
+  const spelling = `${kim.local.replaceAll(".", "")}+team@googlemail.com`;
+  await invite(page, team.slug, spelling);
+  const link = await emailedLink(page, spelling);
+
+  const invited = await freshBrowser(browser, baseURL);
+  await invited.page.goto(link);
+  await expect(invited.page.getByRole("heading", { name: `Join ${teamName}` })).toBeVisible();
+  await invited.page.getByRole("button", { name: "Join team" }).click();
+  await invited.page.waitForURL(new RegExp(`/app\\?team=${team.slug}$`));
+  await invited.page.getByRole("button", { name: "Continue" }).click();
+  await expect(invited.page.locator("[data-slot=team-welcome]").getByRole("heading", { name: `Welcome to ${teamName}` })).toBeVisible();
+
+  expect(await accountsAtInbox(spelling), "one account for the inbox").toEqual([{ id: kim.id, email: kim.email }]);
+  expect(await storedTeamRole(team.id, kim.id)).toBe("member");
+  await invited.context.close();
 });

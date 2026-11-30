@@ -1,3 +1,5 @@
+import { sameMailbox } from "@/lib/auth/mailbox-key-rules";
+
 /**
  * Pure decisions for the link in a team invitation email: one click signs
  * the invited person in as the invited address (creating the account when
@@ -75,7 +77,7 @@ export function invitationLinkState(invitation: InvitationLinkFacts | null, view
   if (closed) return closed;
   if (invitation.status !== "pending" || invitation.linkUsed) return "dead";
   if (invitation.expiresAt.getTime() <= now.getTime()) return "expired";
-  if (viewer && viewer.email.toLowerCase() !== invitation.email.toLowerCase()) return "switch";
+  if (viewer && !sameMailbox(viewer.email, invitation.email)) return "switch";
   return "join";
 }
 

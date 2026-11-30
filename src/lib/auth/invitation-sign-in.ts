@@ -5,7 +5,7 @@ import { catchSignInLink } from "@/lib/auth/sign-in-link-capture";
 /** The two Better Auth calls an invitation link's sign-in makes: its sign-in link request and that link's check. */
 export interface ProvenAddressAuth {
   signInMagicLink: (input: { body: { email: string }; headers: Headers }) => Promise<unknown>;
-  magicLinkVerify: (input: { query: { token: string }; headers: Headers; returnHeaders: true }) => Promise<{ headers: Headers }>;
+  magicLinkVerify: (input: { query: { token: string }; headers: Headers; returnHeaders: true }) => Promise<{ headers: Headers; response: { user: { email: string } } }>;
 }
 
 /** The request's headers with no cookies, so nothing the browser sent stands in for the new session. */
@@ -28,11 +28,16 @@ function withoutCookies(requestHeaders: Headers): Headers {
  * (an invitation link used once) and must pass the address it was sent to,
  * never one from the request.
  *
+ * A Gmail address whose inbox already has a confirmed account under another
+ * spelling signs in to that account (gmailMailboxSignIn), so the address
+ * signed in can differ from `email` in its spelling, never in its inbox.
+ *
  * Returns headers that carry the new session, for calls later in the same
- * request, or null when no link was made: Better Auth makes none for an
- * account that signs in with a password or for an agent's address.
+ * request, and the address of the account signed in; or null when no link
+ * was made: Better Auth makes none for an account that signs in with a
+ * password or for an agent's address.
  */
-export async function signInAsProvenAddress(auth: ProvenAddressAuth, email: string, requestHeaders: Headers): Promise<Headers | null> {
+export async function signInAsProvenAddress(auth: ProvenAddressAuth, email: string, requestHeaders: Headers): Promise<{ headers: Headers; email: string } | null> {
   const signedOut = withoutCookies(requestHeaders);
   const url = await catchSignInLink(() => auth.signInMagicLink({ body: { email }, headers: signedOut }));
   const token = url ? new URL(url).searchParams.get("token") : null;
@@ -40,5 +45,5 @@ export async function signInAsProvenAddress(auth: ProvenAddressAuth, email: stri
   const answer = await auth.magicLinkVerify({ query: { token }, headers: signedOut, returnHeaders: true });
   const sessionHeaders = new Headers(signedOut);
   applySetCookies(sessionHeaders, answer.headers.getSetCookie());
-  return sessionHeaders;
+  return { headers: sessionHeaders, email: answer.response.user.email };
 }

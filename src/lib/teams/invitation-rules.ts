@@ -1,3 +1,4 @@
+import { mailboxKey, sameMailbox } from "@/lib/auth/mailbox-key-rules";
 import { UNDELIVERABLE_ADDRESS_CODE, undeliverableAddressMessage } from "@/lib/auth/undeliverable-address";
 
 /**
@@ -43,7 +44,8 @@ const closedStates: Record<string, InvitationPageState> = { accepted: "used", ca
 export function invitationPageState(invitation: InvitationFacts | null, viewer: InvitationViewer, now: Date): InvitationPageState {
   if (!invitation) return "missing";
   if (viewer.isMember) return "member";
-  if (invitation.email.toLowerCase() !== viewer.email.toLowerCase()) return "other-email";
+  // The same inbox, by mailboxKey: Gmail spellings of one inbox match; every other address must match apart from case.
+  if (!sameMailbox(invitation.email, viewer.email)) return "other-email";
   const closed = closedStates[invitation.status];
   if (closed) return closed;
   if (invitation.status !== "pending") return "missing";
@@ -123,13 +125,13 @@ export interface ListedInvitation {
  * newest first. Every open invitation shows, so a second one to the same
  * address (two invites at once) can always be seen and canceled. An expired
  * one shows only while it is the newest invitation to that address in any
- * state (`newestByEmail`, keyed by lowercased address): a newer invitation,
+ * state (`newestByEmail`, keyed by mailbox, mailbox-key-rules.ts): a newer invitation,
  * or removing it, hides every older one instead of bringing the next back.
  */
 export function visibleInvitations<T extends ListedInvitation>(rows: readonly T[], newestByEmail: ReadonlyMap<string, Date>): T[] {
   const newestFirst = [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   const open = newestFirst.filter((row) => !row.expired);
-  const expired = newestFirst.filter((row) => row.expired && newestByEmail.get(row.email.toLowerCase())?.getTime() === row.createdAt.getTime());
+  const expired = newestFirst.filter((row) => row.expired && newestByEmail.get(mailboxKey(row.email))?.getTime() === row.createdAt.getTime());
   return [...open, ...expired];
 }
 

@@ -9,16 +9,24 @@ import { actionErrorMessage, apiErrorCode } from "@/lib/action-errors";
 import type { ActionResult } from "@/lib/artifact-types";
 import { getAuth } from "@/lib/auth/server";
 import { getSession } from "@/lib/session";
+import { addressInvitationTo } from "@/lib/teams/invitation-queries";
 import { invitationRefusal } from "@/lib/teams/invitation-rules";
 import { getInvitationForEmail } from "@/lib/teams/queries";
 
 const invitationIdSchema = z.string().trim().min(1).max(200);
 
-/** The signed-in person and their open invitation, only when it is addressed to them. */
+/**
+ * The signed-in person and their open invitation, only when it is addressed
+ * to their inbox (mailbox-key-rules.ts). The invitation then carries the
+ * account's own spelling of the address, so Better Auth's own recipient
+ * check, which ignores only letter case, passes for another Gmail spelling
+ * of the same inbox too (addressInvitationTo).
+ */
 async function requireOwnInvitation(invitationId: string) {
   const session = await getSession();
   if (!session) redirect("/sign-in");
   const invitation = await getInvitationForEmail(invitationIdSchema.parse(invitationId), session.user.email);
+  if (invitation) await addressInvitationTo(invitation.id, session.user.email);
   return { userId: session.user.id, invitation };
 }
 

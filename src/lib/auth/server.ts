@@ -7,6 +7,7 @@ import { getDb } from "@/db";
 import * as oauthSchema from "@/db/oauth-schema";
 import * as schema from "@/db/schema";
 import { sessionHooks } from "@/lib/auth/agent-guards";
+import { accountsAtMailbox, gmailMailboxSignIn } from "@/lib/auth/gmail-mailbox-sign-in";
 import { magicLinkPluginOptions } from "@/lib/auth/magic-link-email";
 import { oauthPlugins } from "@/lib/auth/oauth-plugins";
 import { passwordSignInGuard, skipLinksForPasswordAccounts } from "@/lib/auth/password-sign-in-options";
@@ -48,7 +49,8 @@ function createAuth() {
     // to an account the owner's script gave one (password-sign-in-rules.ts):
     // no sign-up, and no way to set, change, or reset a password.
     emailAndPassword: emailAndPasswordOptions,
-    socialProviders: socialProviders(socialAuthEnv()),
+    // One account per Gmail inbox: a sign-in at another spelling of a confirmed account's inbox reaches that account.
+    socialProviders: socialProviders(socialAuthEnv(), accountsAtMailbox),
     account: { accountLinking },
     user: {
       validateUserInfo,
@@ -67,6 +69,7 @@ function createAuth() {
         // Accounts with a password get no link (skipLinksForPasswordAccounts); the answer is the same.
         sendMagicLink: skipLinksForPasswordAccounts(magicLinkPluginOptions.sendMagicLink),
       }),
+      gmailMailboxSignIn(accountsAtMailbox),
       teamsPlugin(),
       socialSignInGuard(),
       passwordSignInGuard(),

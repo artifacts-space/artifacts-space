@@ -3,10 +3,11 @@ import { memoryAdapter } from "better-auth/adapters/memory";
 import { magicLink } from "better-auth/plugins";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { gmailMailboxSignIn } from "./gmail-mailbox-sign-in";
 import { signInAsProvenAddress } from "./invitation-sign-in";
 import { magicLinkPluginOptions, takeDevMagicLink } from "./magic-link-email";
 import { skipLinksForPasswordAccounts } from "./password-sign-in-options";
-import { emptyTables, origin, type Tables } from "./social-auth-harness";
+import { emptyTables, memoryMailboxFinder, origin, type Tables } from "./social-auth-harness";
 
 /*
  * The invitation link's sign-in against a real Better Auth in memory, with
@@ -24,17 +25,20 @@ function createAuth(tables: Tables) {
     baseURL: origin,
     secret: "invitation-sign-in-test-secret-0123456789abcdef",
     database: memoryAdapter(tables),
-    plugins: [magicLink({ ...magicLinkPluginOptions, sendMagicLink: skipLinksForPasswordAccounts(magicLinkPluginOptions.sendMagicLink) })],
+    plugins: [magicLink({ ...magicLinkPluginOptions, sendMagicLink: skipLinksForPasswordAccounts(magicLinkPluginOptions.sendMagicLink) }), gmailMailboxSignIn(memoryMailboxFinder(tables))],
     advanced: { disableOriginCheck: false },
   });
 }
 
 const requestHeaders = () => new Headers({ origin, "user-agent": "vitest" });
 
-async function sessionEmail(auth: ReturnType<typeof createAuth>, headers: Headers) {
-  const session = await auth.api.getSession({ headers });
+async function sessionEmail(auth: ReturnType<typeof createAuth>, signedIn: { headers: Headers } | null) {
+  if (!signedIn) return null;
+  const session = await auth.api.getSession({ headers: signedIn.headers });
   return session?.user.email ?? null;
 }
+
+const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000);
 
 describe("signInAsProvenAddress", () => {
   let tables: Tables;
@@ -48,11 +52,11 @@ describe("signInAsProvenAddress", () => {
   });
 
   it("should create the account with a confirmed address and sign in when nobody has the address", async () => {
-    const headers = await signInAsProvenAddress(auth.api, "new@example.com", requestHeaders());
+    const signedIn = await signInAsProvenAddress(auth.api, "new@example.com", requestHeaders());
 
-    expect(headers).not.toBeNull();
+    expect(signedIn?.email).toBe("new@example.com");
     expect(tables.user).toEqual([expect.objectContaining({ email: "new@example.com", emailVerified: true })]);
-    expect(headers && (await sessionEmail(auth, headers))).toBe("new@example.com");
+    expect(await sessionEmail(auth, signedIn)).toBe("new@example.com");
   });
 
   it("should email nothing and keep no link for later when it signs in", async () => {
@@ -67,31 +71,62 @@ describe("signInAsProvenAddress", () => {
     tables.user.push({ id: "u-old", email: "old@example.com", emailVerified: false, name: "Old", createdAt: new Date(), updatedAt: new Date() });
     tables.session.push({ id: "s-before", userId: "u-old", token: "before-proof", expiresAt: new Date(Date.now() + 60_000), createdAt: new Date(), updatedAt: new Date() });
 
-    const headers = await signInAsProvenAddress(auth.api, "old@example.com", requestHeaders());
+    const signedIn = await signInAsProvenAddress(auth.api, "old@example.com", requestHeaders());
 
     expect(tables.user).toHaveLength(1);
     expect(tables.user[0]).toMatchObject({ id: "u-old", emailVerified: true });
     expect(tables.session.map((row) => row.id), "a session from before the proof is ended").not.toContain("s-before");
-    expect(headers && (await sessionEmail(auth, headers))).toBe("old@example.com");
+    expect(await sessionEmail(auth, signedIn)).toBe("old@example.com");
   });
 
   it("should sign in as the given address, never as the account whose cookie the request carried", async () => {
     const other = await signInAsProvenAddress(auth.api, "other@example.com", requestHeaders());
     const carried = new Headers(requestHeaders());
-    carried.set("cookie", other?.get("cookie") ?? "");
+    carried.set("cookie", other?.headers.get("cookie") ?? "");
 
-    const headers = await signInAsProvenAddress(auth.api, "invited@example.com", carried);
+    const signedIn = await signInAsProvenAddress(auth.api, "invited@example.com", carried);
 
-    expect(headers && (await sessionEmail(auth, headers))).toBe("invited@example.com");
+    expect(await sessionEmail(auth, signedIn)).toBe("invited@example.com");
+  });
+
+  it("should sign in to the confirmed account at another Gmail spelling of the inbox and create none", async () => {
+    tables.user.push({ id: "u-kim", email: "kim.smith@gmail.com", emailVerified: true, name: "Kim", createdAt: at(10), updatedAt: at(10) });
+
+    for (const spelling of ["kimsmith@gmail.com", "kim.smith+work@gmail.com", "kimsmith@googlemail.com"]) {
+      const signedIn = await signInAsProvenAddress(auth.api, spelling, requestHeaders());
+      expect(signedIn?.email, spelling).toBe("kim.smith@gmail.com");
+      expect(await sessionEmail(auth, signedIn), spelling).toBe("kim.smith@gmail.com");
+    }
+    expect(tables.user.map((row) => row.id)).toEqual(["u-kim"]);
+  });
+
+  it("should never sign in to an unconfirmed account at another Gmail spelling", async () => {
+    tables.user.push({ id: "u-kim", email: "kim.smith@gmail.com", emailVerified: false, name: "Kim", createdAt: at(10), updatedAt: at(10) });
+
+    const signedIn = await signInAsProvenAddress(auth.api, "kimsmith@gmail.com", requestHeaders());
+
+    expect(signedIn?.email).toBe("kimsmith@gmail.com");
+    expect(tables.user.find((row) => row.id === "u-kim")).toMatchObject({ emailVerified: false });
+    expect(tables.session.map((row) => row.userId)).not.toContain("u-kim");
+  });
+
+  it("should never sign in to an account at another domain when only dots or a + tag differ", async () => {
+    tables.user.push({ id: "u-ab", email: "a.b@company.com", emailVerified: true, name: "AB", createdAt: at(10), updatedAt: at(10) });
+
+    for (const spelling of ["ab@company.com", "a.b+x@company.com"]) {
+      const signedIn = await signInAsProvenAddress(auth.api, spelling, requestHeaders());
+      expect(signedIn?.email, spelling).toBe(spelling);
+    }
+    expect(tables.session.map((row) => row.userId)).not.toContain("u-ab");
   });
 
   it("should sign in no one when the account signs in with a password", async () => {
     tables.user.push({ id: "u-pw", email: "reviewer@example.com", emailVerified: true, name: "Reviewer", createdAt: new Date(), updatedAt: new Date() });
     tables.account.push({ id: "a-pw", userId: "u-pw", providerId: "credential", accountId: "u-pw", password: "hash", createdAt: new Date(), updatedAt: new Date() });
 
-    const headers = await signInAsProvenAddress(auth.api, "reviewer@example.com", requestHeaders());
+    const signedIn = await signInAsProvenAddress(auth.api, "reviewer@example.com", requestHeaders());
 
-    expect(headers).toBeNull();
+    expect(signedIn).toBeNull();
     expect(tables.session).toEqual([]);
   });
 
