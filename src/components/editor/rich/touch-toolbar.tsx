@@ -53,7 +53,7 @@ function useStickyOffset(ref: React.RefObject<HTMLElement | null>): number {
 /**
  * A slim toolbar for touch screens, where a menu over the selection fights
  * the system's own selection menu: insert a block, format the selection,
- * add a link, comment on the selection, undo, and redo. It sticks under the editing bar while you scroll.
+ * add a link, open the link under the cursor, comment on the selection, undo, and redo. It sticks under the editing bar while you scroll.
  */
 export function TouchToolbar({ editor, linkOpen, onLinkOpenChange }: TouchToolbarProps) {
   const ref = useRef<HTMLDivElement>(null);

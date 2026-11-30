@@ -1,7 +1,7 @@
 # Block menu, block links, and comments
 
 Part of the agent and contributor guide, [AGENTS.md](../../AGENTS.md), whose
-rules apply here too. Read this before you change the rich editor's block menu, block colors, block links, inline comments, mentions, or the comment box.
+rules apply here too. Read this before you change the rich editor's block menu, block colors, block links, links in the text, inline comments, mentions, or the comment box.
 
 ## Block menu and block links
 
@@ -46,6 +46,28 @@ for media, or `#block-at=<index>` for a block without text
 blocks the same way (each top-level block that is not a list, then every list
 item, in document order), so a link built on one surface finds its block on
 the other; `BlockLinkTarget` on the page scrolls to it and highlights it.
+
+## Links in the text
+
+The read view opens a link with a plain click, in a new tab (`ExternalLink`).
+In the editor a click puts the cursor in the link, so its words stay
+editable (the Link mark keeps `openOnClick: false`), and the link opens
+three ways (`src/components/editor/rich/link-open.ts`): ⌘-click on Apple
+systems and Ctrl+click elsewhere (on a Mac, Ctrl+click is the secondary
+click and never opens a link); the menu under a link while the cursor rests in it
+(`LinkBubbleMenu`: the address, which is a real link, and Edit link); and
+Open link beside Edit link in the menu over selected text and in the touch
+toolbar (`OpenLinkButton`). Only addresses the read view would link open (`openableLinkHref`:
+http, https, mailto, and this site's uploads), always in a new tab with the
+read view's `rel`; never `javascript:` or `data:`. The owner, 2026-11-30:
+"i cant click to open links". `e2e/editor-links.spec.ts` checks it on
+`/dev/editor?kind=links` (`&as=reader` for the read view).
+
+A node view that draws an image inside the editor's text (a Mermaid
+diagram) cancels the image's drag: the browser drops a dragged image's
+address into the text, and a diagram's address is its whole SVG, which
+broke the diagram and held its source open after Split
+(`e2e/mermaid-views.spec.ts`).
 
 ## Inline comments
 
