@@ -25,17 +25,20 @@ describe("openableLinkHref", () => {
 });
 
 describe("clickOpensLink", () => {
-  it("should keep a plain click for the cursor when the text can be edited", () => {
+  it("should keep a plain click for the cursor when no key is held", () => {
     expect(clickOpensLink({ metaKey: false, ctrlKey: false }, true)).toBe(false);
+    expect(clickOpensLink({ metaKey: false, ctrlKey: false }, false)).toBe(false);
   });
 
-  it("should open the link when ⌘ or Ctrl is held in an editable text", () => {
+  it("should open the link on ⌘-click but not on Ctrl+click when the system is Apple's", () => {
     expect(clickOpensLink({ metaKey: true, ctrlKey: false }, true)).toBe(true);
-    expect(clickOpensLink({ metaKey: false, ctrlKey: true }, true)).toBe(true);
+    // Ctrl+click is the secondary click on a Mac: it opens the context menu, never the link.
+    expect(clickOpensLink({ metaKey: false, ctrlKey: true }, true)).toBe(false);
   });
 
-  it("should open the link on a plain click when the text cannot be edited", () => {
-    expect(clickOpensLink({ metaKey: false, ctrlKey: false }, false)).toBe(true);
+  it("should open the link on Ctrl+click but not on the Windows key when the system is not Apple's", () => {
+    expect(clickOpensLink({ metaKey: false, ctrlKey: true }, false)).toBe(true);
+    expect(clickOpensLink({ metaKey: true, ctrlKey: false }, false)).toBe(false);
   });
 });
 

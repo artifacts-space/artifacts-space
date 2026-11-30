@@ -7,8 +7,8 @@ import { expect, test } from "./support/test";
  * src/components/dev/links-fixture.tsx). In the read view a click opens a
  * link in a new tab. In the editor a click puts the cursor in the link, so
  * its words stay editable, and the link opens from the menu under it (on a
- * touch screen, Open link in the toolbar) or with ⌘-click or Ctrl+click
- * (src/components/editor/rich/link-open.ts). Only http, https, and mailto
+ * touch screen, Open link in the toolbar) or with ⌘-click on a Mac and
+ * Ctrl+click elsewhere (src/components/editor/rich/link-open.ts). Only http, https, and mailto
  * links open; `javascript:` never becomes a link.
  */
 
@@ -20,25 +20,34 @@ async function answerLinks(context: BrowserContext) {
   await context.route("https://example.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>Example</title><p>Example</p>" }));
 }
 
-/** Waits for the tab an action opens and returns its address. */
+/** Waits for the tab an action opens to leave about:blank, and returns the address it lands on. */
 async function tabOpenedBy(context: BrowserContext, action: () => Promise<void>): Promise<string> {
   const opened = context.waitForEvent("page", { timeout: 10_000 });
   await action();
   const tab = await opened;
-  await tab.waitForURL(/./u);
+  await tab.waitForURL((url) => url.href !== "about:blank");
   const url = tab.url();
   await tab.close();
   return url;
 }
 
 /**
- * Clicks into the editor and waits for it to take the click's cursor:
- * ProseMirror reads the browser's selection a moment after the mouse comes
- * up.
+ * The control that opens the link under the cursor: the menu under the link
+ * with a mouse, Open link in the toolbar on a touch screen. It shows only
+ * once the editor's own selection is in the link, so waiting for it waits
+ * for ProseMirror to take the click's cursor.
  */
-async function clickInEditor(page: Page, target: Locator) {
-  await target.click();
-  await page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 100); }));
+function openControl(page: Page, isMobile: boolean): Locator {
+  if (isMobile) return page.getByRole("toolbar", { name: "Format" }).getByRole("link", { name: /Open link/u });
+  return page.getByRole("toolbar", { name: "Link" }).getByRole("link", { name: /^Open link/u });
+}
+
+/** Clicks a link in the editor and waits until the editor holds the cursor in it. */
+async function clickIntoLink(page: Page, link: Locator, isMobile: boolean): Promise<Locator> {
+  await link.click();
+  const control = openControl(page, isMobile);
+  await expect(control).toBeVisible();
+  return control;
 }
 
 test("should open a link in a new tab with a plain click in the read view", async ({ page, context }) => {
@@ -53,14 +62,14 @@ test("should open a link in a new tab with a plain click in the read view", asyn
   await expect(page.locator('a[href^="javascript:"]')).toHaveCount(0);
 });
 
-test("should put the cursor in a link and keep the page when an editor clicks it", async ({ page, context }) => {
+test("should put the cursor in a link and keep the page when an editor clicks it", async ({ page, context, isMobile }) => {
   await answerLinks(context);
   await page.goto("/dev/editor?kind=links");
   const link = editor(page).getByRole("link", { name: "Verification source review" });
   await expect(link).toHaveAttribute("href", review);
   let opened = 0;
   context.on("page", () => { opened += 1; });
-  await clickInEditor(page, link);
+  await clickIntoLink(page, link, isMobile);
   // The words stay editable: what is typed goes into the link.
   await page.keyboard.type("XY");
   await expect(editor(page).getByRole("link", { name: /XY/u })).toHaveAttribute("href", review);
@@ -75,21 +84,20 @@ test.describe("with a mouse", () => {
   test("should open a link from the menu under it when the cursor is in the link", async ({ page, context }) => {
     await answerLinks(context);
     await page.goto("/dev/editor?kind=links");
-    await clickInEditor(page, editor(page).getByRole("link", { name: "Track the proposed changes in AGE-582" }));
+    const open = await clickIntoLink(page, editor(page).getByRole("link", { name: "Track the proposed changes in AGE-582" }), false);
     const menu = page.getByRole("toolbar", { name: "Link" });
-    await expect(menu).toBeVisible();
-    const open = menu.getByRole("link", { name: /^Open link: example\.com\/issue\/AGE-582/u });
+    await expect(open).toHaveAccessibleName(/^Open link: example\.com\/issue\/AGE-582/u);
     await expect(open).toHaveAttribute("target", "_blank");
     await expect(open).toHaveAttribute("rel", /noopener noreferrer/u);
     await expectNoAxeViolations(menu);
     expect(await tabOpenedBy(context, () => open.click())).toBe("https://example.com/issue/AGE-582");
 
     // The menu goes when the cursor leaves the link.
-    await clickInEditor(page, editor(page).getByRole("heading", { name: "Links fixture" }));
+    await editor(page).getByRole("heading", { name: "Links fixture" }).click();
     await expect(menu).toBeHidden();
   });
 
-  test("should open a link with ⌘-click or Ctrl+click in the editor", async ({ page, context }) => {
+  test("should open a link with ⌘-click on a Mac or Ctrl+click elsewhere in the editor", async ({ page, context }) => {
     await answerLinks(context);
     await page.goto("/dev/editor?kind=links");
     const link = editor(page).getByRole("link", { name: "Verification source review" });
@@ -99,7 +107,7 @@ test.describe("with a mouse", () => {
 
   test("should edit a link from the menu under it", async ({ page }) => {
     await page.goto("/dev/editor?kind=links");
-    await clickInEditor(page, editor(page).getByRole("link", { name: "Verification source review" }));
+    await clickIntoLink(page, editor(page).getByRole("link", { name: "Verification source review" }), false);
     await page.getByRole("toolbar", { name: "Link" }).getByRole("button", { name: "Edit link" }).click();
     const field = page.getByRole("textbox", { name: "Link address" });
     await expect(field).toHaveValue(review);
@@ -117,8 +125,7 @@ test.describe("on a touch screen", () => {
     await page.goto("/dev/editor?kind=links");
     const toolbar = page.getByRole("toolbar", { name: "Format" });
     await expect(toolbar.getByRole("link", { name: /Open link/u })).toHaveCount(0);
-    await clickInEditor(page, editor(page).getByRole("link", { name: "Verification source review" }));
-    const open = toolbar.getByRole("link", { name: /Open link/u });
+    const open = await clickIntoLink(page, editor(page).getByRole("link", { name: "Verification source review" }), true);
     await expect(open).toHaveAttribute("href", review);
     await expect(open).toHaveAttribute("target", "_blank");
     await expectNoAxeViolations(toolbar);

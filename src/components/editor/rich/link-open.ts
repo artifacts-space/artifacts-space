@@ -18,14 +18,17 @@ export interface ClickKeys {
   ctrlKey: boolean;
 }
 
+/** True on Apple systems, where ⌘ is the shortcut key and Ctrl+click is the secondary click. */
+export const applePlatform = typeof navigator !== "undefined" && /Mac|iPhone|iPad/u.test(navigator.userAgent);
+
 /**
- * True when a click on a link opens it. While the text can be edited, a
- * plain click places the cursor in the link (so its words stay editable)
- * and ⌘-click or Ctrl+click opens it; where the text cannot be edited, a
- * plain click opens it, as in the read view.
+ * True when a click on a link in the editor opens it: ⌘-click on Apple
+ * systems, Ctrl+click elsewhere. A plain click places the cursor in the
+ * link, so its words stay editable. On a Mac, Ctrl+click is the secondary
+ * click (Safari still sends a click for it), so it never opens the link.
  */
-export function clickOpensLink(keys: ClickKeys, editable: boolean): boolean {
-  return !editable || keys.metaKey || keys.ctrlKey;
+export function clickOpensLink(keys: ClickKeys, apple: boolean): boolean {
+  return apple ? keys.metaKey : keys.ctrlKey;
 }
 
 /**
@@ -51,10 +54,10 @@ function clickedLinkHref(target: EventTarget | null, root: HTMLElement): string 
 }
 
 /**
- * Opens a link in the text on ⌘-click or Ctrl+click (a plain click where
- * the text cannot be edited), in a new tab. The Link mark itself never
- * opens on click (`openOnClick: false` in markdown-schema.ts), so a plain
- * click in an editable document still puts the cursor in the link.
+ * Opens a link in the text on ⌘-click (Ctrl+click off Apple systems), in a
+ * new tab. The Link mark itself never opens on click (`openOnClick: false`
+ * in markdown-schema.ts), so a plain click still puts the cursor in the
+ * link.
  */
 export const LinkOpen = Extension.create({
   name: "linkOpen",
@@ -64,7 +67,7 @@ export const LinkOpen = Extension.create({
         key: new PluginKey("linkOpen"),
         props: {
           handleClick: (view, _pos, event) => {
-            if (event.button !== 0 || !clickOpensLink(event, view.editable)) return false;
+            if (event.button !== 0 || !clickOpensLink(event, applePlatform)) return false;
             const href = clickedLinkHref(event.target, view.dom);
             if (!href) return false;
             event.preventDefault();

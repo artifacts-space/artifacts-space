@@ -12,7 +12,7 @@ import { externalLinkRel } from "@/lib/link-policy";
 import { cn } from "@/lib/utils";
 
 import { readLinkInput } from "./link-input";
-import { openableLinkHref } from "./link-open";
+import { applePlatform, openableLinkHref } from "./link-open";
 
 interface ToolButtonProps {
   icon: Icon;
@@ -52,10 +52,9 @@ export function ToolButton({ icon: ButtonIcon, label, shortcut, active = false, 
   );
 }
 
-const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
-const mod = isMac ? "⌘" : "Ctrl+";
+const mod = applePlatform ? "⌘" : "Ctrl+";
 
-/** How a link in the text opens without the menu: ⌘-click, or Ctrl+click. */
+/** How a link in the text opens without the menu: ⌘-click on Apple systems, Ctrl+click elsewhere (clickOpensLink). */
 export const linkClickShortcut = `${mod}click`;
 
 function useMarks(editor: Editor) {

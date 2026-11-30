@@ -52,12 +52,12 @@ the other; `BlockLinkTarget` on the page scrolls to it and highlights it.
 The read view opens a link with a plain click, in a new tab (`ExternalLink`).
 In the editor a click puts the cursor in the link, so its words stay
 editable (the Link mark keeps `openOnClick: false`), and the link opens
-three ways (`src/components/editor/rich/link-open.ts`): ⌘-click or
-Ctrl+click; the menu under a link while the cursor rests in it
+three ways (`src/components/editor/rich/link-open.ts`): ⌘-click on Apple
+systems and Ctrl+click elsewhere (on a Mac, Ctrl+click is the secondary
+click and never opens a link); the menu under a link while the cursor rests in it
 (`LinkBubbleMenu`: the address, which is a real link, and Edit link); and
 Open link beside Edit link in the menu over selected text and in the touch
-toolbar (`OpenLinkButton`). Where the text cannot be edited, a plain click
-opens it. Only addresses the read view would link open (`openableLinkHref`:
+toolbar (`OpenLinkButton`). Only addresses the read view would link open (`openableLinkHref`:
 http, https, mailto, and this site's uploads), always in a new tab with the
 read view's `rel`; never `javascript:` or `data:`. The owner, 2026-11-30:
 "i cant click to open links". `e2e/editor-links.spec.ts` checks it on
