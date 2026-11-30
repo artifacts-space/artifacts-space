@@ -132,3 +132,58 @@ export function visibleInvitations<T extends ListedInvitation>(rows: readonly T[
   const expired = newestFirst.filter((row) => row.expired && newestByEmail.get(row.email.toLowerCase())?.getTime() === row.createdAt.getTime());
   return [...open, ...expired];
 }
+
+/** What an invite or resend did: the address, whether it sent an open invitation again, and whether its email went out. */
+export interface SentInvitation {
+  email: string;
+  resent: boolean;
+  delivered: boolean;
+}
+
+/** The words for an invitation whose email did not go out, in the inviter's toast. */
+export const UNDELIVERED_INVITATION_NOTE = "The invitation is saved, but its email did not go out. Resend it from the Members list, or copy its link and send it yourself.";
+
+/**
+ * The inviter's toast after a send: plain success, or a warning when the
+ * email did not go out. `wasExpired` is for the Members list's "Send a new
+ * invitation" on an expired one.
+ */
+export function sentInvitationNote(sent: Pick<SentInvitation, "resent" | "delivered">, wasExpired = false): { text: string; warning: boolean } {
+  if (!sent.delivered) return { text: UNDELIVERED_INVITATION_NOTE, warning: true };
+  if (wasExpired) return { text: "New invitation sent.", warning: false };
+  return { text: sent.resent ? "Invitation sent again." : "Invitation sent.", warning: false };
+}
+
+/**
+ * The status an unanswered invitation shows on the Members list, `date`
+ * being its formatted expiry: expired first (its link no longer works,
+ * whatever happened to the email), then an email that did not go out.
+ */
+export function invitationRowStatus(invitation: { expired: boolean; delivered: boolean }, date: string): string {
+  if (invitation.expired) return `Expired ${date}`;
+  if (!invitation.delivered) return `Email not sent · expires ${date}`;
+  return `Invited · expires ${date}`;
+}
+
+/**
+ * What a signed-in person is told about the open invitations addressed to
+ * their account's email:
+ * - `none`: nothing is waiting.
+ * - `verify`: something is waiting, but the address is not confirmed, so
+ *   they learn only that, never the team, the inviter, or the role (as the
+ *   invitation page's `verify` state), and Better Auth would refuse a join.
+ * - `open`: the invitations, to join or decline.
+ */
+export type InviteeNotice<T> = { kind: "none" } | { kind: "verify"; email: string } | { kind: "open"; invitations: T[] };
+
+/**
+ * Decides the invitee notice from the open invitations to the viewer's
+ * address (the caller reads only those) and whether that address is
+ * confirmed. Team details pass only to a confirmed owner, as `showsTeam`;
+ * the unconfirmed one learns only their own address.
+ */
+export function inviteeNotice<T>(invitations: readonly T[], viewer: { email: string; emailVerified: boolean }): InviteeNotice<T> {
+  if (invitations.length === 0) return { kind: "none" };
+  if (!viewer.emailVerified) return { kind: "verify", email: viewer.email };
+  return { kind: "open", invitations: [...invitations] };
+}

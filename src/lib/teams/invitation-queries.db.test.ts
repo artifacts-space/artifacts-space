@@ -15,11 +15,11 @@ const databaseUrl = process.env.TEST_DATABASE_URL;
 if (databaseUrl) process.env.DATABASE_URL = databaseUrl;
 
 describe.runIf(Boolean(databaseUrl))("invitation queries with a database", async () => {
-  const { inArray } = await import("drizzle-orm");
+  const { eq, inArray } = await import("drizzle-orm");
   const { getDb } = await import("@/db");
   const { team, teamInvitation, teamMember, user } = await import("@/db/schema");
-  const { cancelOlderOpenInvitations, deleteUnsentInvitation, getInvitationRecord, isEmailInTeam, isInTeam, openInvitationRole } = await import("./invitation-queries");
-  const { listPendingInvitations } = await import("./queries");
+  const { cancelOlderOpenInvitations, deleteUnsentInvitation, getInvitationRecord, isEmailInTeam, isInTeam, openInvitationRole, recordInvitationDelivery } = await import("./invitation-queries");
+  const { getInvitationForEmail, inviteeNoticeFor, listInvitationsForViewer, listPendingInvitations } = await import("./queries");
 
   const tag = randomUUID().slice(0, 8);
   const id = (name: string) => `invq-${tag}-${name}`;
@@ -32,7 +32,11 @@ describe.runIf(Boolean(databaseUrl))("invitation queries with a database", async
 
   beforeAll(async () => {
     const db = getDb();
-    await db.insert(user).values([{ id: owner, name: "Owner", email: `${owner}@example.com` }]);
+    await db.insert(user).values([
+      { id: owner, name: "Owner", email: `${owner}@example.com` },
+      // A signed-in person whose own row only anchors a membership; the address they are shown invitations for is passed in.
+      { id: id("viewer"), name: "Viewer", email: `${id("viewer")}@example.com` },
+    ]);
     await db.insert(team).values([
       { id: teamId, name: "Invite team", slug: teamId, personal: false },
       { id: otherTeam, name: "Other team", slug: otherTeam, personal: false },
@@ -70,7 +74,7 @@ describe.runIf(Boolean(databaseUrl))("invitation queries with a database", async
   afterAll(async () => {
     const db = getDb();
     await db.delete(team).where(inArray(team.id, [teamId, otherTeam]));
-    await db.delete(user).where(inArray(user.id, [owner]));
+    await db.delete(user).where(inArray(user.id, [owner, id("viewer")]));
   });
 
   it("should find the open invitation's role whatever the letter case, and only in this team", async () => {
@@ -141,5 +145,68 @@ describe.runIf(Boolean(databaseUrl))("invitation queries with a database", async
 
     const left = await getDb().select({ id: teamInvitation.id }).from(teamInvitation).where(inArray(teamInvitation.id, [id("unsent"), id("unsent-used"), id("elsewhere")]));
     expect(left.map((row) => row.id).sort()).toEqual([id("elsewhere"), id("unsent-used")].sort());
+  });
+
+  it("should show a signed-in person only the open invitations to their own confirmed address, less teams they are in", async () => {
+    const viewer = { id: id("viewer"), email: "ANN@example.com", emailVerified: true };
+    const open = await inviteeNoticeFor(viewer);
+    // Both were created at the same moment, so they are compared without their order.
+    expect(open.kind === "open" ? open.invitations.map((row) => [row.id, row.teamName, row.inviterName]).sort() : open).toEqual([
+      [id("elsewhere"), "Other team", "Owner"],
+      [id("open"), "Invite team", "Owner"],
+    ].sort());
+
+    await getDb().insert(teamMember).values([{ id: id("m-viewer"), teamId: otherTeam, userId: id("viewer"), role: "member" }]);
+    const afterJoining = await inviteeNoticeFor(viewer);
+    expect(afterJoining.kind === "open" ? afterJoining.invitations.map((row) => row.id) : afterJoining).toEqual([id("open")]);
+  });
+
+  it("should name no team to an unconfirmed address, and nothing at all to another address", async () => {
+    const unconfirmed = await inviteeNoticeFor({ id: id("viewer"), email: "ann@example.com", emailVerified: false });
+    expect(unconfirmed).toEqual({ kind: "verify", email: "ann@example.com" });
+
+    expect(await inviteeNoticeFor({ id: id("viewer"), email: "bob@example.com", emailVerified: true })).toEqual({ kind: "none" });
+    expect(await inviteeNoticeFor({ id: owner, email: `${owner}@example.com`, emailVerified: true })).toEqual({ kind: "none" });
+    // Closed and expired invitations to an address are never offered.
+    for (const email of ["late@example.com", "cancel@example.com", "joined@example.com"]) {
+      expect(await inviteeNoticeFor({ id: id("viewer"), email, emailVerified: true }), email).toEqual({ kind: "none" });
+    }
+  });
+
+  it("should let only the invited address act on an invitation", async () => {
+    expect(await getInvitationForEmail(id("open"), "Ann@Example.com")).toMatchObject({ id: id("open"), teamSlug: teamId });
+    expect(await getInvitationForEmail(id("open"), "bob@example.com")).toBeNull();
+    expect(await getInvitationForEmail(id("open"), `${owner}@example.com`)).toBeNull();
+    expect(await getInvitationForEmail(id("late"), "late@example.com")).toBeNull();
+  });
+
+  it("should mark an open invitation whose email did not go out, and clear it when one is sent", async () => {
+    const delivered = async () => (await listPendingInvitations(teamId, new Date(now))).find((row) => row.id === id("open"))?.delivered;
+    expect(await delivered()).toBe(true);
+
+    await recordInvitationDelivery(id("open"), false);
+    expect(await delivered()).toBe(false);
+
+    await recordInvitationDelivery(id("open"), true);
+    expect(await delivered()).toBe(true);
+
+    // A closed invitation is left as it was.
+    await recordInvitationDelivery(id("canceled"), false);
+    const [closed] = await getDb().select({ failed: teamInvitation.emailFailedAt }).from(teamInvitation).where(inArray(teamInvitation.id, [id("canceled")]));
+    expect(closed?.failed).toBeNull();
+  });
+
+  it("should read the signed-in user's stored address and whether it is confirmed, not what a session kept", async () => {
+    const viewerEmail = `${id("viewer")}@example.com`;
+    await getDb().insert(teamInvitation).values([{ id: id("for-viewer"), teamId, email: viewerEmail.toUpperCase(), role: "member", status: "pending", expiresAt: at(7), inviterId: owner }]);
+
+    await getDb().update(user).set({ emailVerified: false }).where(eq(user.id, id("viewer")));
+    expect(await listInvitationsForViewer(id("viewer"))).toEqual({ kind: "verify", email: viewerEmail });
+
+    await getDb().update(user).set({ emailVerified: true }).where(eq(user.id, id("viewer")));
+    const confirmed = await listInvitationsForViewer(id("viewer"));
+    expect(confirmed.kind === "open" ? confirmed.invitations.map((row) => row.id) : confirmed).toEqual([id("for-viewer")]);
+
+    expect(await listInvitationsForViewer(id("no-such-user"))).toEqual({ kind: "none" });
   });
 });

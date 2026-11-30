@@ -14,8 +14,8 @@ import { assignRoleProblem, countOwners, inviteProblem, leaveProblem, removeMemb
 import { changeMemberRole } from "@/lib/teams/role-store";
 import { getInvitationTeamId, listTeamMemberActors, type TeamMemberActor, type TeamMembership } from "@/lib/teams/queries";
 import { assignableRoles, type AssignableRole, type TeamRole } from "@/lib/teams/roles";
-import { deleteUnsentInvitation, isEmailInTeam, openInvitationRole } from "@/lib/teams/invitation-queries";
-import { invitationRefusal, inviteMode } from "@/lib/teams/invitation-rules";
+import { deleteUnsentInvitation, isEmailInTeam, openInvitationRole, recordInvitationDelivery } from "@/lib/teams/invitation-queries";
+import { invitationRefusal, inviteMode, type SentInvitation } from "@/lib/teams/invitation-rules";
 import { assertCanInvite } from "@/lib/teams/invitation-limits";
 import { assertCanInviteAs } from "@/lib/teams/guards";
 import { withInvitationSendRefusal } from "@/lib/teams/invitation-send-refusal";
@@ -60,20 +60,34 @@ const inviteSchema = z.object({
 });
 
 /**
- * Creates the invitation through Better Auth, which sends its email. Better
- * Auth swallows a refused email (invitation-send-refusal.ts), so a refusal is
- * read back here and thrown: an address that cannot receive mail, or the
- * daily budget. A new invitation whose email was refused is deleted, so no
- * link exists that nobody received; a resend keeps the open invitation it
- * sent again, as it was already listed for the inviter.
+ * Notes on the invitation whether its email went out, and returns that. A
+ * failed note is logged, never fatal: the invitation itself was created.
  */
-async function createAndSendInvitation(scope: { inviterId: string; teamId: string }, body: { email: string; role: AssignableRole; resend: boolean }) {
+async function recordDelivery(invitationId: string, delivered: boolean): Promise<boolean> {
+  await recordInvitationDelivery(invitationId, delivered).catch((error: unknown) => {
+    console.error("[teams] Recording an invitation's delivery failed", error instanceof Error ? error.name : "unknown error");
+  });
+  return delivered;
+}
+
+/**
+ * Creates the invitation through Better Auth, which sends its email, and
+ * returns whether the email went out. Better Auth swallows a failed email
+ * (invitation-send-refusal.ts), so the failure is read back here. A refusal
+ * is thrown: an address that cannot receive mail, or the daily budget. A new
+ * invitation whose email was refused is deleted, so no link exists that
+ * nobody received; a resend keeps the open invitation it sent again, as it
+ * was already listed for the inviter. Any other failure (Sendir down) keeps
+ * the invitation, marked as not delivered, so the inviter can resend it or
+ * copy its link.
+ */
+async function createAndSendInvitation(scope: { inviterId: string; teamId: string }, body: { email: string; role: AssignableRole; resend: boolean }): Promise<boolean> {
   const requestHeaders = await headers();
-  const { result, refusal } = await withInvitationSendRefusal(() => withPrecheckedInvite(scope, () => getAuth().api.createInvitation({
+  const { result, refusal, failed } = await withInvitationSendRefusal(() => withPrecheckedInvite(scope, () => getAuth().api.createInvitation({
     body: { ...body, organizationId: scope.teamId },
     headers: requestHeaders,
   })));
-  if (!refusal) return;
+  if (!refusal) return recordDelivery(result.id, !failed);
   if (!body.resend) {
     await deleteUnsentInvitation(result.id).catch((error: unknown) => {
       console.error("[teams] Deleting an unsent invitation failed", error instanceof Error ? error.name : "unknown error");
@@ -89,7 +103,7 @@ async function createAndSendInvitation(scope: { inviterId: string; teamId: strin
  * the role changed. Every path is checked and counted once, here, before
  * Better Auth touches the open invitation.
  */
-export async function inviteMemberAction(teamId: string, input: z.input<typeof inviteSchema>): Promise<ActionResult<{ email: string; resent: boolean }>> {
+export async function inviteMemberAction(teamId: string, input: z.input<typeof inviteSchema>): Promise<ActionResult<SentInvitation>> {
   let email = "";
   try {
     const checked = await guardTeam(teamId, holds("members.invite"), "You cannot invite people to this team.");
@@ -110,9 +124,9 @@ export async function inviteMemberAction(teamId: string, input: z.input<typeof i
     // Its resend path skips the hook entirely. The marker stops the hook counting the limits twice.
     await assertCanInviteAs(scope.inviterId, scope.teamId, role);
     await assertCanInvite(scope.inviterId, scope.teamId);
-    await createAndSendInvitation(scope, { email, role, resend: mode === "resend" });
+    const delivered = await createAndSendInvitation(scope, { email, role, resend: mode === "resend" });
     revalidatePath(`/teams/${checked.membership.slug}`);
-    return { success: true, data: { email, resent: mode === "resend" } };
+    return { success: true, data: { email, resent: mode === "resend", delivered } };
   } catch (error) {
     return { success: false, error: invitationRefusal(apiErrorCode(error), email) ?? actionErrorMessage(error, "The invitation could not be sent. Please try again.") };
   }

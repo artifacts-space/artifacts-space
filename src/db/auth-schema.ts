@@ -136,9 +136,13 @@ export const teamInvitation = pgTable(
     expiresAt: timestamp("expires_at").notNull(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     inviterId: text("inviter_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    // When the invitation's last email did not go out (Sendir down, or not set up); null once one is sent. Better Auth never reads it.
+    emailFailedAt: timestamp("email_failed_at"),
   },
   (table) => [
     index("team_invitation_team_idx").on(table.teamId),
     index("team_invitation_email_idx").on(table.email),
+    // Every invitation read by address matches it ignoring case (the workspace's notice on each load).
+    index("team_invitation_email_lower_idx").on(sql`lower(${table.email})`),
   ],
 );

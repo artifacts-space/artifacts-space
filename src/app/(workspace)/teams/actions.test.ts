@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   openInvitationRole: vi.fn(),
   isEmailInTeam: vi.fn(),
   deleteUnsentInvitation: vi.fn(),
+  recordInvitationDelivery: vi.fn(),
   assertCanInvite: vi.fn(),
   assertCanInviteAs: vi.fn(),
   precheckedDuringCreate: vi.fn(),
@@ -59,7 +60,7 @@ vi.mock("@/lib/teams/queries", () => ({
   getInvitationTeamId: mocks.invitationTeamId,
 }));
 vi.mock("@/lib/teams/role-store", () => ({ changeMemberRole: mocks.changeMemberRole }));
-vi.mock("@/lib/teams/invitation-queries", () => ({ openInvitationRole: mocks.openInvitationRole, isEmailInTeam: mocks.isEmailInTeam, deleteUnsentInvitation: mocks.deleteUnsentInvitation }));
+vi.mock("@/lib/teams/invitation-queries", () => ({ openInvitationRole: mocks.openInvitationRole, isEmailInTeam: mocks.isEmailInTeam, deleteUnsentInvitation: mocks.deleteUnsentInvitation, recordInvitationDelivery: mocks.recordInvitationDelivery }));
 vi.mock("@/lib/teams/invitation-limits", () => ({ assertCanInvite: mocks.assertCanInvite }));
 vi.mock("@/lib/teams/guards", () => ({ assertCanInviteAs: mocks.assertCanInviteAs }));
 
@@ -119,6 +120,9 @@ beforeEach(() => {
   mocks.openInvitationRole.mockResolvedValue(null);
   mocks.isEmailInTeam.mockResolvedValue(false);
   mocks.deleteUnsentInvitation.mockResolvedValue(undefined);
+  mocks.recordInvitationDelivery.mockResolvedValue(undefined);
+  // Better Auth answers with the invitation it created or sent again.
+  mocks.createInvitation.mockResolvedValue({ id: "invite-new" });
   mocks.assertCanInvite.mockResolvedValue(undefined);
   mocks.assertCanInviteAs.mockResolvedValue(undefined);
 });
@@ -166,14 +170,15 @@ describe("inviteMemberAction", () => {
 
   it("should let a custom role that may invite invite a Member", async () => {
     signInAs(viewer("designer"));
-    await expect(actions.inviteMemberAction("team-1", { email: "New@Example.com", role: "member" })).resolves.toEqual({ success: true, data: { email: "new@example.com", resent: false } });
+    await expect(actions.inviteMemberAction("team-1", { email: "New@Example.com", role: "member" })).resolves.toEqual({ success: true, data: { email: "new@example.com", resent: false, delivered: true } });
     expect(mocks.createInvitation).toHaveBeenCalledWith(expect.objectContaining({ body: { email: "new@example.com", role: "member", organizationId: "team-1", resend: false } }));
   });
 
   it("should check the invitation limits itself when it sends an open invitation again", async () => {
     signInAs(viewer("admin"));
     mocks.openInvitationRole.mockResolvedValue("member");
-    await expect(actions.inviteMemberAction("team-1", { email: "ann@example.com", role: "member" })).resolves.toEqual({ success: true, data: { email: "ann@example.com", resent: true } });
+    await expect(actions.inviteMemberAction("team-1", { email: "ann@example.com", role: "member" })).resolves.toEqual({ success: true, data: { email: "ann@example.com", resent: true, delivered: true } });
+    expect(mocks.recordInvitationDelivery).toHaveBeenCalledWith("invite-new", true);
     expect(mocks.assertCanInvite).toHaveBeenCalledWith("viewer-1", "team-1");
     expect(mocks.createInvitation.mock.calls[0]?.[0]).toMatchObject({ body: { resend: true } });
   });
@@ -236,7 +241,7 @@ describe("inviteMemberAction", () => {
 
   describe("when the invitation email is refused", () => {
     /** Better Auth creates the row and swallows the refused email; the teams plugin notes the refusal. */
-    async function refuseTheEmail(refusal: APIError) {
+    async function refuseTheEmail(refusal: unknown) {
       const { noteInvitationSendRefusal } = await import("@/lib/teams/invitation-send-refusal");
       mocks.createInvitation.mockImplementation(() => {
         noteInvitationSendRefusal(refusal);
@@ -276,11 +281,29 @@ describe("inviteMemberAction", () => {
       expect(mocks.deleteUnsentInvitation).toHaveBeenCalledWith("invite-new");
     });
 
-    it("should keep the invitation and report success when the send failed for a reason the inviter cannot fix", async () => {
+    it("should keep the invitation, mark it not delivered, and say so when the send failed for a reason the inviter cannot fix", async () => {
+      signInAs(viewer("owner"));
+      await refuseTheEmail(new Error("Sendir could not send the invitation: unavailable (503)"));
+      await expect(actions.inviteMemberAction("team-1", { email: "ann@example.com", role: "member" })).resolves.toEqual({ success: true, data: { email: "ann@example.com", resent: false, delivered: false } });
+      expect(mocks.recordInvitationDelivery).toHaveBeenCalledWith("invite-new", false);
+      expect(mocks.deleteUnsentInvitation).not.toHaveBeenCalled();
+    });
+
+    it("should still report the invitation when marking its delivery fails", async () => {
       signInAs(viewer("owner"));
       await refuseTheEmail(new APIError("FORBIDDEN", { code: "SOMETHING_ELSE", message: "An internal refusal." }));
-      await expect(actions.inviteMemberAction("team-1", { email: "ann@example.com", role: "member" })).resolves.toMatchObject({ success: true });
-      expect(mocks.deleteUnsentInvitation).not.toHaveBeenCalled();
+      mocks.recordInvitationDelivery.mockRejectedValue(new Error("connection lost"));
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await expect(actions.inviteMemberAction("team-1", { email: "ann@example.com", role: "member" })).resolves.toMatchObject({ success: true, data: { delivered: false } });
+      expect(JSON.stringify(log.mock.calls)).not.toContain("ann@");
+      log.mockRestore();
+    });
+
+    it("should not mark a refused new invitation, which is deleted instead", async () => {
+      signInAs(viewer("owner"));
+      await refuseTheEmail(undeliverable());
+      await actions.inviteMemberAction("team-1", { email: "ann@exmaple.com", role: "member" });
+      expect(mocks.recordInvitationDelivery).not.toHaveBeenCalled();
     });
 
     it("should still report the refusal when deleting the unsent invitation fails", async () => {

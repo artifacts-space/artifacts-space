@@ -33,13 +33,26 @@ describe("withInvitationSendRefusal", () => {
     expect(refusal).toBe(undeliverable);
   });
 
-  it("should hand back no refusal when the send failed for another reason, so the invitation is kept", async () => {
-    const { refusal } = await withInvitationSendRefusal(() => {
+  it("should hand back no refusal but a failure when the send failed for another reason, so the invitation is kept and marked", async () => {
+    const { refusal, failed } = await withInvitationSendRefusal(() => {
       noteInvitationSendRefusal(new APIError("FORBIDDEN", { code: "NOT_ALLOWED", message: "No." }));
       noteInvitationSendRefusal(new Error("Sendir is down"));
       return Promise.resolve("created");
     });
     expect(refusal).toBeNull();
+    expect(failed).toBe(true);
+  });
+
+  it("should hand back a failure with the refusal when the send was refused", async () => {
+    const { failed } = await withInvitationSendRefusal(() => {
+      noteInvitationSendRefusal(undeliverable);
+      return Promise.resolve("created");
+    });
+    expect(failed).toBe(true);
+  });
+
+  it("should hand back no failure when nothing was noted", async () => {
+    expect(await withInvitationSendRefusal(() => Promise.resolve("created"))).toEqual({ result: "created", refusal: null, failed: false });
   });
 
   it("should note nothing when no caller is listening", () => {

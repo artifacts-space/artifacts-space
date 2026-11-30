@@ -132,12 +132,18 @@ describe("refused team invitation emails", () => {
     expect(sendir).not.toHaveBeenCalled();
   });
 
-  it("should report no refusal when Sendir accepts or fails for another reason", async () => {
+  it("should report no refusal and no failure when Sendir accepts", async () => {
     stubSendir(201, { data: { id: "msg-1", status: "queued" } });
-    expect((await withInvitationSendRefusal(() => invite("ann@example.com"))).refusal).toBeNull();
+    expect(await withInvitationSendRefusal(() => invite("ann@example.com"))).toMatchObject({ refusal: null, failed: false });
+  });
 
-    vi.restoreAllMocks();
+  it("should report a failure but no refusal when Sendir fails for another reason, so the inviter learns the email did not go out", async () => {
     stubSendir(503, { error: { type: "unavailable", message: "Down." } });
-    expect((await withInvitationSendRefusal(() => invite("bea@example.com"))).refusal).toBeNull();
+
+    const { result, refusal, failed } = await withInvitationSendRefusal(() => invite("bea@example.com"));
+
+    expect(refusal).toBeNull();
+    expect(failed).toBe(true);
+    expect(tables.invitation).toEqual([expect.objectContaining({ id: result.id, status: "pending" })]);
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { IconCheck, IconLoader2, IconSend, IconUserPlus } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck, IconLoader2, IconSend, IconUserPlus } from "@tabler/icons-react";
 import { useState } from "react";
 
 import { inviteMemberAction } from "@/app/(workspace)/teams/actions";
@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { sentInvitationNote, type SentInvitation } from "@/lib/teams/invitation-rules";
 import { roleLabel, type AssignableRole } from "@/lib/teams/roles";
 
 import { FormError } from "./form-error";
@@ -22,9 +23,10 @@ export interface InviteRoleOption {
   hint: string;
 }
 
-interface SentInvitation {
-  email: string;
-  resent: boolean;
+/** One line of the sent list. An invitation whose email did not go out says so, so the inviter knows to resend it or share its link. */
+function sentLine(item: SentInvitation): string {
+  if (!item.delivered) return `Saved for ${item.email}, but the email did not go out`;
+  return item.resent ? `Sent again to ${item.email}` : `Sent to ${item.email}`;
 }
 
 /** The addresses sent from this dialog, newest last, so inviting a second person keeps the first in view. */
@@ -34,8 +36,8 @@ function SentList({ sent }: { sent: readonly SentInvitation[] }) {
     <ul aria-label="Invitations sent" className="grid gap-1 text-sm text-muted-foreground">
       {sent.map((item) => (
         <li key={item.email} className="flex min-w-0 items-center gap-1.5">
-          <IconCheck aria-hidden className="size-4 shrink-0" />
-          <span className="truncate">{item.resent ? `Sent again to ${item.email}` : `Sent to ${item.email}`}</span>
+          {item.delivered ? <IconCheck aria-hidden className="size-4 shrink-0" /> : <IconAlertTriangle aria-hidden className="size-4 shrink-0" />}
+          <span className={item.delivered ? "truncate" : "min-w-0 break-words"}>{sentLine(item)}</span>
         </li>
       ))}
     </ul>
@@ -66,7 +68,7 @@ function InviteForm({ teamId, roles, onDone }: { teamId: string; roles: readonly
       const result = await inviteMemberAction(teamId, { email: email.trim(), role });
       if (result.success) delivered.value = result.data;
       return result;
-    }, "Invitation sent.");
+    }, (sent) => sentInvitationNote(sent));
     const done = delivered.value;
     if (!ok || !done) return;
     setSent((items) => [...items.filter((item) => item.email !== done.email), done]);

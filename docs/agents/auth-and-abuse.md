@@ -233,6 +233,10 @@ rules apply here too. Read this before you change sign-in (GitHub, Google, passw
   Better Auth swallows what `sendInvitationEmail` throws, so a refused
   invitation email reaches `inviteMemberAction` through
   `invitation-send-refusal.ts`; the action then deletes the new invitation.
+  Any other failed send (Sendir down, or not set up) keeps the invitation
+  and marks it (`team_invitation.email_failed_at`), so the inviter is told
+  and the Members list says "Email not sent" until a resend goes out (see
+  Invitations in workspaces-and-teams.md).
 - Bot check on sign-in links (`src/lib/abuse/bot-check-rules.ts`,
   `bot-check.ts`, `bot-check-client.ts`; Vercel BotID, the `botid` package).
   Scripts drove browsers to the sign-in form and asked for links to
