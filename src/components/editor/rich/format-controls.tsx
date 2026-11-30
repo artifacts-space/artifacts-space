@@ -1,16 +1,18 @@
 "use client";
 
-import { IconBold, IconCheck, IconCode, IconItalic, IconLink, IconLinkOff, IconStrikethrough, IconX, type Icon } from "@tabler/icons-react";
+import { IconBold, IconCheck, IconCode, IconExternalLink, IconItalic, IconLink, IconLinkOff, IconStrikethrough, IconX, type Icon } from "@tabler/icons-react";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { useId, useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { externalLinkRel } from "@/lib/link-policy";
 import { cn } from "@/lib/utils";
 
 import { readLinkInput } from "./link-input";
+import { openableLinkHref } from "./link-open";
 
 interface ToolButtonProps {
   icon: Icon;
@@ -53,6 +55,9 @@ export function ToolButton({ icon: ButtonIcon, label, shortcut, active = false, 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 const mod = isMac ? "⌘" : "Ctrl+";
 
+/** How a link in the text opens without the menu: ⌘-click, or Ctrl+click. */
+export const linkClickShortcut = `${mod}click`;
+
 function useMarks(editor: Editor) {
   return useEditorState({
     editor,
@@ -76,7 +81,50 @@ export function FormatButtons({ editor, onLink }: { editor: Editor; onLink: () =
       <ToolButton icon={IconStrikethrough} label="Strikethrough" shortcut={`${mod}⇧S`} active={marks.strike} onPress={() => { editor.chain().focus().toggleStrike().run(); }} />
       <ToolButton icon={IconCode} label="Code" shortcut={`${mod}E`} active={marks.code} onPress={() => { editor.chain().focus().toggleCode().run(); }} />
       <ToolButton icon={IconLink} label={marks.link ? "Edit link" : "Link"} shortcut={`${mod}K`} active={marks.link} onPress={onLink} />
+      <OpenLinkButton editor={editor} />
     </>
+  );
+}
+
+/** The address of the link at the cursor or selection when it may open (openableLinkHref), else null. */
+export function useOpenableLink(editor: Editor): string | null {
+  return useEditorState({
+    editor,
+    selector: ({ editor: current }) => (current.isActive("link") ? openableLinkHref(current.getAttributes("link").href) : null),
+  });
+}
+
+/**
+ * Opens the link at the cursor or selection in a new tab. It is a real link
+ * (`target="_blank"`, `rel` as every link from artifact content), so it opens
+ * the way any link does. Shown only while the cursor is in a link that may
+ * open: http, https, mailto, or an upload.
+ */
+export function OpenLinkButton({ editor }: { editor: Editor }) {
+  const href = useOpenableLink(editor);
+  if (!href) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <a
+            href={href}
+            target="_blank"
+            rel={externalLinkRel}
+            aria-label="Open link (opens in a new tab)"
+            // Keeps the cursor in the text, so the menu stays put.
+            onMouseDown={(event) => { event.preventDefault(); }}
+            className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+          />
+        }
+      >
+        <IconExternalLink aria-hidden />
+      </TooltipTrigger>
+      <TooltipContent>
+        Open link
+        <span className="text-background/70">{linkClickShortcut}</span>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 

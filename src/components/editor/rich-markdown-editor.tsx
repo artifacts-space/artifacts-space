@@ -14,6 +14,7 @@ import { HighlightedTextarea } from "./highlighted-textarea";
 import { BlockHandlesFrame, useBlockHandles } from "./rich/block-menu/block-controls";
 import { TableBubbleMenu, TextBubbleMenu } from "./rich/bubble-menus";
 import { EditorLiveRegion } from "./rich/editor-live-region";
+import { LinkBubbleMenu } from "./rich/link-bubble-menu";
 import { richEditorExtensions } from "./rich/editor-extensions";
 import type { RawKind } from "./rich/markdown-block-details";
 import { parseMarkdown, serializeMarkdown, type SourceMap } from "./rich/markdown-roundtrip";
@@ -174,7 +175,12 @@ export default function RichMarkdownEditor({ value, onChange, label, autoFocus =
             <>
               <RawBlocksNotice count={rawBlocks} kinds={rawKinds} onShowMarkdown={onEditSource ?? showMarkdown} />
               <MediaRefusedNote shown={mediaRefused} />
-              {coarse ? <TouchToolbar editor={editor} linkOpen={linkOpen} onLinkOpenChange={setLinkOpen} /> : <TextBubbleMenu editor={editor} linkOpen={linkOpen} onLinkOpenChange={setLinkOpen} />}
+              {coarse ? <TouchToolbar editor={editor} linkOpen={linkOpen} onLinkOpenChange={setLinkOpen} /> : (
+                <>
+                  <TextBubbleMenu editor={editor} linkOpen={linkOpen} onLinkOpenChange={setLinkOpen} />
+                  <LinkBubbleMenu editor={editor} linkOpen={linkOpen} onLinkOpenChange={setLinkOpen} />
+                </>
+              )}
               <TableBubbleMenu editor={editor} />
             </>
           ) : null}
