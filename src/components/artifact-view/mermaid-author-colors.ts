@@ -15,6 +15,9 @@ import type { DiagramPalette } from "./mermaid-theme";
 /** The WCAG minimum for text, which every diagram label holds against its fill. */
 export const diagramTextContrast = 4.5;
 
+/** Colors are written as 8-bit hex, which can cost a few hundredths of a ratio: a color is moved to this much over the minimum. */
+const hexMargin = 0.15;
+
 /** CSS color names agents write in diagrams. Anything else is left as written. */
 const namedColors: Readonly<Record<string, string>> = {
   white: "#ffffff",
@@ -47,6 +50,8 @@ const namedColors: Readonly<Record<string, string>> = {
 const colorValue = "#[0-9a-f]{3,8}|(?:rgba?|hsla?)\\([^)]*\\)|[a-z]+";
 /** `fill:`, `stroke:`, or `color:` with its value; not `stroke-width:`, `background-color:`, or `fill-opacity:`. */
 const colorDeclaration = new RegExp(`(?<![-\\w])(fill|stroke|color)(\\s*:\\s*)(${colorValue})`, "gi");
+/** A `color:` declaration of any value. */
+const colorProperty = /(?<![-\w])color\s*:/i;
 /** A `style` or `classDef` statement: the keyword, the ids, and the declarations up to a `;` or the end of the line. */
 const styleStatement = /(^|[;\n])([ \t]*)(style|classDef)([ \t]+)([^\s;]+)([ \t]+)([^;\n]*)/g;
 /** A sequence diagram's highlight block: `rect rgb(191, 223, 255)`. */
@@ -85,7 +90,7 @@ const lightFrom = 0.55;
 /** A fill for a dark page: light fills (white, pastels) come down to a tint just above the surface, keeping their hue. Dark and saturated mid fills stay. */
 function darkFill(fill: Oklch, scene: Scene): Oklch {
   if (fill.l <= lightFrom) return fill;
-  return { ...fill, l: Math.min(scene.surface.l + 0.04 + (1 - fill.l) * 0.8, fill.l), c: fill.c * 0.8 };
+  return { ...fill, l: Math.min(scene.surface.l + 0.06 + (1 - fill.l) * 0.8, fill.l), c: fill.c * 0.8 };
 }
 
 /** A stroke for a dark page: a dark outline is lifted so it shows on the dark fill; a pale one comes down to a visible mid tone. */
@@ -107,9 +112,9 @@ function bestPaletteText(fill: Oklch, scene: Scene): Oklch {
 
 /** `color` if it holds 4.5:1 on every fill it may sit on, else the nearest lightness that does, else the palette's best. */
 function readableOn(color: Oklch, fills: readonly Oklch[], scene: Scene): Oklch {
-  const holds = (candidate: Oklch) => fills.every((fill) => contrastRatio(candidate, fill) >= diagramTextContrast);
+  const holds = (candidate: Oklch) => fills.every((fill) => contrastRatio(candidate, fill) >= diagramTextContrast + hexMargin / 3);
   if (holds(color)) return color;
-  const moved = fills.reduce((current, fill) => ensureContrast(current, fill, diagramTextContrast), color);
+  const moved = fills.reduce((current, fill) => ensureContrast(current, fill, diagramTextContrast + hexMargin), color);
   if (holds(moved)) return moved;
   const [first] = fills;
   const fallback = first ? bestPaletteText(first, scene) : scene.text;
@@ -155,16 +160,25 @@ function rewriteBody(body: string, scene: Scene): string {
     const value = color && declared[color] ? result[color] : null;
     return value ? `${property}${separator}${formatHex(value)}` : whole;
   });
-  if (declared.color || !result.color) return rewritten;
+  // A `color:` the author wrote and this module cannot read stays as written: no second one is added after it.
+  if (declared.color || !result.color || colorProperty.test(body)) return rewritten;
   return `${rewritten.trimEnd()},color:${formatHex(result.color)}`;
 }
 
-/** A sequence `rect`'s fill for the page, with no text color to add: its labels use the diagram's own. */
+/**
+ * A sequence `rect`'s fill for the page, with no text color to add: its
+ * labels use the diagram's own, which read on a dark tint. Written as
+ * `rgb(r, g, b)`, the form Mermaid's `rect` accepts (it ignores a hex value
+ * and draws the block in the page color, so the highlight would vanish).
+ */
 function rewriteRect(value: string, scene: Scene): string {
   const parsed = readColor(value);
   if (!parsed) return value;
   const fill = opaque(parsed, scene.surface);
-  return formatHex(scene.dark ? darkFill(fill, scene) : fill);
+  // Moved off the text color too, so a dark block on a light page (or the reverse) keeps the labels over it at 4.5:1.
+  const hex = formatHex(ensureContrast(scene.dark ? darkFill(fill, scene) : fill, scene.text, diagramTextContrast + hexMargin));
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
+  return `rgb(${String(r)}, ${String(g)}, ${String(b)})`;
 }
 
 /**

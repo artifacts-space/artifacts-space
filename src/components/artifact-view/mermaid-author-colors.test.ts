@@ -117,10 +117,30 @@ describe("adaptAuthorColors", () => {
     expect(adaptAuthorColors(source, dark)).toBe(source);
   });
 
-  it("should adapt the color of a sequence diagram's rect when the page is dark", () => {
+  it("should keep a sequence diagram's rect a visible tint that text still reads on when the page is dark", () => {
     const adapted = adaptAuthorColors("sequenceDiagram\n  rect rgb(191, 223, 255)\n    A->>B: Hi\n  end", dark);
-    expect(lightnessOf(valueOf(adapted.replace("rect ", "rect fill:"), "fill"))).toBeLessThan(0.4);
+    const [r = "", g = "", b = ""] = /rect rgb\((\d+), (\d+), (\d+)\)/.exec(adapted)?.slice(1) ?? [];
+    const fill = `#${[r, g, b].map((channel) => Number(channel).toString(16).padStart(2, "0")).join("")}`;
+    expect(ratio(fill, dark.surface)).toBeGreaterThanOrEqual(1.15);
+    expect(ratio(dark.text, fill)).toBeGreaterThanOrEqual(diagramTextContrast);
     expect(adapted).toContain("A->>B: Hi");
+  });
+
+  it("should lift a dark sequence rect so labels read on it when the page is light", () => {
+    const adapted = adaptAuthorColors("rect rgb(30, 41, 59)", light);
+    const [r = "", g = "", b = ""] = /rect rgb\((\d+), (\d+), (\d+)\)/.exec(adapted)?.slice(1) ?? [];
+    const fill = `#${[r, g, b].map((channel) => Number(channel).toString(16).padStart(2, "0")).join("")}`;
+    expect(ratio(light.text, fill)).toBeGreaterThanOrEqual(diagramTextContrast);
+  });
+
+  it("should not add a second color when the author wrote one it cannot read", () => {
+    const adapted = adaptAuthorColors("style A fill:#ffffff,color:var(--ink)", dark);
+    expect(adapted.match(/(?<![-\w])color:/g)).toHaveLength(1);
+    expect(adapted).toContain("color:var(--ink)");
+  });
+
+  it("should write a sequence rect as rgb() when the author wrote another form, which Mermaid needs", () => {
+    expect(adaptAuthorColors("rect #bfdfff", light)).toBe("rect rgb(191, 223, 255)");
   });
 
   it("should return the source unchanged when it sets no colors", () => {

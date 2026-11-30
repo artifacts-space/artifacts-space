@@ -160,3 +160,28 @@ test("should draw the diagram's own light fills as dark tints of the same hue wh
     expect(luminance([r, g, b]), `${fill} is a dark fill`).toBeLessThan(0.1);
   }
 });
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`should draw a sequence diagram's highlighted block as a visible tint its text reads on in ${scheme} mode`, async ({ page, isMobile }) => {
+    test.skip(isMobile, "The drawn image does not depend on the viewport.");
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/dev/mermaid-colors");
+    const diagram = page.locator('[data-fixture-theme="site"] [data-markdown-diagram]').nth(diagramsPerTheme - 1);
+    await diagram.scrollIntoViewIfNeeded();
+    await expect(diagram).toHaveAttribute("data-diagram-state", "drawn", { timeout: 60_000 });
+    const image = diagram.getByRole("img", { name: "Diagram" });
+    const frame = parseRgb(`rgb(${(await readColors(image)).background})`).rgb;
+    const svgPage = await openSvg(page, await svgOf(page, await image.getAttribute("src")));
+    const blockFill = await svgPage.locator("rect.rect").evaluate((block) => getComputedStyle(block).fill);
+    const labels = (await readLabels(svgPage)).filter((label) => label.words === "Ask for review" || label.words === "Approve");
+    await svgPage.close();
+
+    // The block stands apart from the page (the author's blue, not the page color), in a tint that is not a glare.
+    expect(contrast(parseRgb(blockFill).rgb, frame)).toBeGreaterThanOrEqual(1.1);
+    expect(labels).toHaveLength(2);
+    for (const label of labels) {
+      expect(label.fill).toBe(blockFill);
+      expect(labelContrast(label, frame)).toBeGreaterThanOrEqual(textMinimum);
+    }
+  });
+}

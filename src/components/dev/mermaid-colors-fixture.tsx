@@ -36,19 +36,24 @@ export const authorColoredFlowchart = `flowchart LR
   style PLAN fill:#edf8f2,stroke:#397557,color:#163c29
 `;
 
-/** Other ways an author sets colors: on a subgraph through a class, a fill with no text color, a text color with no fill, a dark fill, and rgb(). */
+/** Other ways an author sets colors: on a subgraph through a class, a fill with no text color, a text color with no fill, a dark fill, rgba(), and a mid-tone subgraph fill (which stays mid-tone in dark mode, so its title needs its own color). */
 export const authorColorVariants = `flowchart TD
   subgraph G1["Subgraph colored by a class"]
     X["Only a fill"] --> Y["Only a text color"]
   end
   Z["Dark node, white text"]:::night --> X
   W["Translucent fill"] --> Y
+  subgraph G2["Mid-tone subgraph"]
+    V["Plain node"]
+  end
+  W --> V
   classDef warm fill:#ffe4e6,stroke:#be123c
   classDef night fill:#0f172a,stroke:#38bdf8,color:#ffffff
   class G1 warm
   style X fill:#dbeafe
   style Y color:#1e3a8a
   style W fill:rgba(250, 204, 21, 0.4),stroke:#a16207
+  style G2 fill:#808080
 `;
 
 /** A sequence diagram with a highlighted block in a light color. */
