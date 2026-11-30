@@ -10,6 +10,7 @@ import { useCopyToClipboard } from "@/components/use-copy-to-clipboard";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { removalConfirmKind, removalDescription, type RemovalFacts } from "@/lib/teams/departure-rules";
+import { invitationRowStatus, sentInvitationNote } from "@/lib/teams/invitation-rules";
 import { resendableRole, type RoleOption } from "@/lib/teams/member-row-rules";
 import type { PendingInvitationView, TeamMemberView } from "@/lib/teams/queries";
 import { roleLabel } from "@/lib/teams/roles";
@@ -91,7 +92,8 @@ function invitationLink(origin: string, invitationId: string) {
 }
 
 /**
- * An unanswered invitation in the Members table. Its ⋯ menu copies the link
+ * An unanswered invitation in the Members table. Its status says when it
+ * expired or when its email did not go out. Its ⋯ menu copies the link
  * (while it works), sends it again (when the viewer may invite to its role;
  * an expired one gets a new link), and cancels it.
  */
@@ -99,10 +101,10 @@ export function InvitationRow({ invitation, teamId, origin, canResend }: { invit
   const { pending, run } = useTeamAction();
   const { copy } = useCopyToClipboard();
   const date = dateFormat.format(new Date(invitation.expiresAt));
-  const status = invitation.expired ? `Expired ${date}` : `Invited · expires ${date}`;
+  const status = invitationRowStatus(invitation, date);
   const role = canResend ? resendableRole(invitation.role) : null;
   return (
-    <tr className="border-t" data-member-row="invitation" data-expired={invitation.expired ? "true" : undefined}>
+    <tr className="border-t" data-member-row="invitation" data-expired={invitation.expired ? "true" : undefined} data-undelivered={invitation.delivered ? undefined : "true"}>
       <NameCell
         avatar={<span className="flex size-6 items-center justify-center rounded-full bg-muted text-muted-foreground"><IconMail aria-hidden className="size-3.5" /></span>}
         name={invitation.email}
@@ -120,7 +122,7 @@ export function InvitationRow({ invitation, teamId, origin, canResend }: { invit
             </DropdownMenuItem>
           )}
           {role ? (
-            <DropdownMenuItem onClick={() => void run("resend", () => inviteMemberAction(teamId, { email: invitation.email, role }), invitation.expired ? "New invitation sent." : "Invitation sent again.")}>
+            <DropdownMenuItem onClick={() => void run("resend", () => inviteMemberAction(teamId, { email: invitation.email, role }), (sent) => sentInvitationNote(sent, invitation.expired))}>
               <IconSend aria-hidden /> {invitation.expired ? "Send a new invitation" : "Resend"}
             </DropdownMenuItem>
           ) : null}

@@ -8,6 +8,7 @@ import { ShareActionsProvider } from "@/components/app/share-actions";
 import type { ShareTeam } from "@/components/app/share-teams-context";
 import { ConfirmationsProvider } from "@/components/confirmations-provider";
 import { EditorMediaProvider } from "@/components/editor/rich/media-context";
+import type { InviteeInvitations } from "@/components/teams/invitation-notice";
 import { defaultRoleCapabilities } from "@/lib/teams/capability-rules";
 import type { ArtifactLink } from "@/lib/app-link";
 import { toArtifactListItem } from "@/lib/artifact-preview";
@@ -179,9 +180,10 @@ function fixtureScope(scopes: boolean, team: string | null): { teams: ShareTeam[
  * `many` adds 300 older notes, so the list holds the newest 100 as on /app,
  * and `tags` filters the list as the URL's tag filter does. `welcome` shows
  * a new member's welcome card on the team workspace `team` opens; with
- * "fails", its "Got it" save is refused.
+ * "fails", its "Got it" save is refused. `invitations` shows the notice of
+ * team invitations waiting for the viewer (fixture-invitations.ts).
  */
-export function WorkspaceFixture({ projectFilter, link = null, linkFailed = false, slowLoad = false, scopes = false, team = null, many = false, tags = noTags, welcome = "off" }: { projectFilter: ProjectFilter | null; link?: ArtifactLink | null; linkFailed?: boolean; slowLoad?: boolean; scopes?: boolean; team?: string | null; many?: boolean; tags?: string[]; welcome?: FixtureWelcome }) {
+export function WorkspaceFixture({ projectFilter, link = null, linkFailed = false, slowLoad = false, scopes = false, team = null, many = false, tags = noTags, welcome = "off", invitations }: { projectFilter: ProjectFilter | null; link?: ArtifactLink | null; linkFailed?: boolean; slowLoad?: boolean; scopes?: boolean; team?: string | null; many?: boolean; tags?: string[]; welcome?: FixtureWelcome; invitations?: InviteeInvitations }) {
   const inBrowser = useInBrowser();
   // Artifacts New artifact stored in this tab come first, as the server would list them after a reload.
   const stored = useMemo(() => (inBrowser ? storedFixtureArtifacts() : []), [inBrowser]);
@@ -239,6 +241,7 @@ export function WorkspaceFixture({ projectFilter, link = null, linkFailed = fals
           newArtifactApi={fixtureNewArtifactApi}
           welcome={welcome !== "off"}
           dismissWelcome={welcome === "fails" ? fixtureRefusedWelcome : fixtureDismissWelcome}
+          invitations={invitations}
         />
       </div>
       </ShareActionsProvider>

@@ -1,0 +1,1 @@
+ALTER TABLE "team_invitation" ADD COLUMN "email_failed_at" timestamp;

@@ -21,7 +21,8 @@ import { listSidebarProjects } from "@/lib/projects/sidebar-queries";
 import { toSidebarRows } from "@/lib/projects/sidebar-rules";
 import { getSession } from "@/lib/session";
 import { siteOrigin } from "@/lib/site-origin";
-import { listTeamsForUser } from "@/lib/teams/queries";
+import { listInvitationsForViewer, listTeamsForUser, type InvitationForInvitee } from "@/lib/teams/queries";
+import type { InviteeNotice } from "@/lib/teams/invitation-rules";
 import { shouldWelcome } from "@/lib/teams/welcome";
 
 export const metadata: Metadata = { title: "Artifacts" };
@@ -66,6 +67,20 @@ async function welcomeFor(userId: string, scopeTeam: ShareTeam | null): Promise<
   }
 }
 
+/**
+ * The team invitations waiting for the viewer, shown above the workspace,
+ * where everyone lands after signing in. A failed read shows none: the
+ * workspace still opens, and the teams page lists them too.
+ */
+async function invitationsFor(viewer: { id: string; email: string; emailVerified: boolean }): Promise<InviteeNotice<InvitationForInvitee>> {
+  try {
+    return await listInvitationsForViewer(viewer);
+  } catch (error) {
+    console.error("[app] Waiting invitations could not be read", error instanceof Error ? error.name : "unknown error");
+    return { kind: "none" };
+  }
+}
+
 export default async function AppPage({ searchParams }: PageProps<"/app">) {
   const session = await getSession();
   if (!session) redirect("/sign-in");
@@ -78,12 +93,13 @@ export default async function AppPage({ searchParams }: PageProps<"/app">) {
   const scope = scopeTeam ? { kind: "team" as const, teamId: scopeTeam.id } : { kind: "personal" as const };
   const projectFilter = parseProjectFilter(params);
   const tagFilter = parseTagFilter(params);
-  const [artifacts, facets, tagFacets, projectSources, welcome] = await Promise.all([
+  const [artifacts, facets, tagFacets, projectSources, welcome, invitations] = await Promise.all([
     listArtifacts(session.user.id, { scope, project: projectFilter ?? undefined, tags: tagFilter }),
     listProjectFacets(session.user.id, scope),
     listTagFacets(session.user.id, scope),
     listSidebarProjects(session.user.id, projectScopeOf(scope)),
     welcomeFor(session.user.id, scopeTeam),
+    invitationsFor(session.user),
   ]);
   // A link (from a notification, say) opens its artifact even when the list does not hold it: the workspace pins it to the top.
   const link = parseArtifactLink(params);
@@ -116,6 +132,7 @@ export default async function AppPage({ searchParams }: PageProps<"/app">) {
       teams={teams}
       scopeTeam={scopeTeam}
       welcome={welcome}
+      invitations={invitations}
       refreshAfterSaves
     />
     </DocumentMentionsLoader>

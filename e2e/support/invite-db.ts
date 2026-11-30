@@ -19,14 +19,34 @@ function db(): Pool {
   return pool;
 }
 
-/** Opens an invitation to `email` in a state, expiring `expiresInDays` from now (negative: already expired). Returns its id. */
-export async function seedInvitation(input: { teamId: string; inviterId: string; email: string; role?: "member" | "admin"; status?: "pending" | "canceled" | "accepted" | "rejected"; expiresInDays?: number }): Promise<string> {
+/**
+ * Opens an invitation to `email` in a state, expiring `expiresInDays` from
+ * now (negative: already expired). `emailFailed` marks its email as not
+ * sent, as a send that Sendir failed does. Returns its id.
+ */
+export async function seedInvitation(input: { teamId: string; inviterId: string; email: string; role?: "member" | "admin"; status?: "pending" | "canceled" | "accepted" | "rejected"; expiresInDays?: number; emailFailed?: boolean }): Promise<string> {
   const id = randomUUID();
   await db().query(
-    `insert into team_invitation (id, team_id, email, role, status, expires_at, inviter_id) values ($1, $2, $3, $4, $5, now() + make_interval(days => $6), $7)`,
-    [id, input.teamId, input.email, input.role ?? "member", input.status ?? "pending", input.expiresInDays ?? 7, input.inviterId],
+    `insert into team_invitation (id, team_id, email, role, status, expires_at, inviter_id, email_failed_at) values ($1, $2, $3, $4, $5, now() + make_interval(days => $6), $7, case when $8 then now() end)`,
+    [id, input.teamId, input.email, input.role ?? "member", input.status ?? "pending", input.expiresInDays ?? 7, input.inviterId, input.emailFailed ?? false],
   );
   return id;
+}
+
+/** Whether an invitation's latest email is marked as not sent. */
+export async function invitationEmailFailed(id: string): Promise<boolean> {
+  const result = await db().query<{ failed: boolean }>(`select email_failed_at is not null as failed from team_invitation where id = $1`, [id]);
+  return result.rows[0]?.failed ?? false;
+}
+
+/** Marks a user's address confirmed or not, as an account that never confirmed it would be. Put it back when the test ends. */
+export async function setEmailVerified(userId: string, verified: boolean): Promise<void> {
+  await db().query(`update "user" set email_verified = $2 where id = $1`, [userId, verified]);
+}
+
+/** Cancels an invitation a test left open, so no later page offers it. */
+export async function cancelTestInvitation(id: string): Promise<void> {
+  await db().query(`update team_invitation set status = 'canceled' where id = $1`, [id]);
 }
 
 /** An invitation's stored status and role. */

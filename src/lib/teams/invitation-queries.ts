@@ -111,3 +111,15 @@ export async function cancelOlderOpenInvitations(invitationId: string): Promise<
 export async function deleteUnsentInvitation(invitationId: string): Promise<void> {
   await getDb().delete(teamInvitation).where(and(eq(teamInvitation.id, invitationId), eq(teamInvitation.status, "pending")));
 }
+
+/**
+ * Records whether an open invitation's latest email went out: a failed send
+ * stamps the time, so the inviter's list says the email was not sent; a sent
+ * one (a resend that worked) clears it. Only while the invitation is pending.
+ */
+export async function recordInvitationDelivery(invitationId: string, delivered: boolean): Promise<void> {
+  await getDb()
+    .update(teamInvitation)
+    .set({ emailFailedAt: delivered ? null : new Date() })
+    .where(and(eq(teamInvitation.id, invitationId), eq(teamInvitation.status, "pending")));
+}

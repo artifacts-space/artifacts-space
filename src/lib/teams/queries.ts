@@ -7,7 +7,7 @@ import { agent, team, teamInvitation, teamMember, user } from "@/db/schema";
 
 import { effectiveRoleKey, loadTeamRoles, resolveActor, type TeamRoleView } from "./capabilities";
 import { builtInRoleNames, type ActorKind, type TeamActor, type TeamCapability } from "./capability-rules";
-import { EXPIRED_INVITATION_DAYS, visibleInvitations } from "./invitation-rules";
+import { EXPIRED_INVITATION_DAYS, inviteeNotice, visibleInvitations, type InviteeNotice } from "./invitation-rules";
 import type { TeamHeadcount } from "./member-counts";
 import { parseTeamRole, type TeamRole } from "./roles";
 import { teamIconUrl } from "./team-icon-rules";
@@ -209,6 +209,8 @@ export interface PendingInvitationView {
   expiresAt: string;
   /** True once the link stopped working; the inviter can send a new one. */
   expired: boolean;
+  /** False when the invitation's latest email did not go out (`email_failed_at`); the inviter can resend it or copy its link. */
+  delivered: boolean;
 }
 
 const MS_PER_DAY = 86_400_000;
@@ -223,7 +225,7 @@ export async function listPendingInvitations(teamId: string, now = new Date()): 
   const email = sql<string>`lower(${teamInvitation.email})`;
   const [rows, newest] = await Promise.all([
     getDb()
-      .select({ id: teamInvitation.id, email: teamInvitation.email, role: teamInvitation.role, expiresAt: teamInvitation.expiresAt, createdAt: teamInvitation.createdAt })
+      .select({ id: teamInvitation.id, email: teamInvitation.email, role: teamInvitation.role, expiresAt: teamInvitation.expiresAt, createdAt: teamInvitation.createdAt, emailFailedAt: teamInvitation.emailFailedAt })
       .from(teamInvitation)
       .where(and(eq(teamInvitation.teamId, teamId), eq(teamInvitation.status, "pending"), gt(teamInvitation.expiresAt, shownSince))),
     getDb()
@@ -234,7 +236,7 @@ export async function listPendingInvitations(teamId: string, now = new Date()): 
   ]);
   const newestByEmail = new Map(newest.map((row) => [row.email, row.createdAt]));
   const listed = visibleInvitations(rows.map((row) => ({ ...row, expired: row.expiresAt <= now })), newestByEmail);
-  return listed.map(({ id, email: address, role, expiresAt, expired }) => ({ id, email: address, role: parseTeamRole(role), expiresAt: expiresAt.toISOString(), expired }));
+  return listed.map(({ id, email: address, role, expiresAt, expired, emailFailedAt }) => ({ id, email: address, role: parseTeamRole(role), expiresAt: expiresAt.toISOString(), expired, delivered: emailFailedAt === null }));
 }
 
 /** The team an invitation belongs to, or null when there is no such invitation. */
@@ -279,16 +281,32 @@ function toInviteeView(row: { id: string; teamId: string; teamName: string; team
   return { ...row, role: parseTeamRole(row.role), expiresAt: row.expiresAt.toISOString() };
 }
 
-/** Open invitations addressed to an email address. */
-export async function listInvitationsForEmail(email: string): Promise<InvitationForInvitee[]> {
-  const rows = await getDb()
+/**
+ * The query behind listInvitationsForViewer: open invitations addressed to
+ * the viewer's email, less the teams they are already in. Membership is a
+ * left join on the viewer's own row and `is null`, never a correlated
+ * subquery (see AGENTS.md). Exported for its `.toSQL()` test.
+ */
+export function viewerInvitationsQuery(db: Pick<ReturnType<typeof getDb>, "select">, viewer: { id: string; email: string }) {
+  return db
     .select(inviteeColumns)
     .from(teamInvitation)
     .innerJoin(team, eq(team.id, teamInvitation.teamId))
     .innerJoin(user, eq(user.id, teamInvitation.inviterId))
-    .where(inviteeCondition(email))
+    .leftJoin(teamMember, and(eq(teamMember.teamId, teamInvitation.teamId), eq(teamMember.userId, viewer.id)))
+    .where(and(inviteeCondition(viewer.email), isNull(teamMember.id)))
     .orderBy(desc(teamInvitation.createdAt));
-  return rows.map(toInviteeView);
+}
+
+/**
+ * What the signed-in viewer is told about invitations waiting for their
+ * account's address (`inviteeNotice`): the open ones to join or decline,
+ * only once the address is confirmed; before that, only that something is
+ * waiting, with no team details. Pass the session's user.
+ */
+export async function listInvitationsForViewer(viewer: { id: string; email: string; emailVerified: boolean }): Promise<InviteeNotice<InvitationForInvitee>> {
+  const rows = await viewerInvitationsQuery(getDb(), viewer);
+  return inviteeNotice(rows.map(toInviteeView), viewer);
 }
 
 /** One open invitation, only when it is addressed to this email address. */

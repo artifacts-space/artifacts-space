@@ -9,8 +9,14 @@ import { acceptInvitationAction, declineInvitationAction } from "@/app/invitatio
 import { Button } from "@/components/ui/button";
 import { teamWorkspacePath } from "@/lib/teams/invitation-rules";
 
-/** Accept or decline one invitation. Accepting opens the team's workspace, where a welcome card waits until the member closes it. */
-export function InvitationButtons({ invitationId }: { invitationId: string }) {
+/**
+ * Accept or decline one invitation. Accepting opens the team's workspace,
+ * where a welcome card waits until the member closes it. Declining opens
+ * `declinedHref` (the teams page), or stays and reloads the page's data when
+ * it is null, as the workspace's invitation notice does. `teamName` names
+ * the buttons' group when several invitations show at once.
+ */
+export function InvitationButtons({ invitationId, declinedHref = "/teams", teamName }: { invitationId: string; declinedHref?: string | null; teamName?: string }) {
   const router = useRouter();
   const [pending, setPending] = useState<"accept" | "decline" | null>(null);
 
@@ -40,7 +46,8 @@ export function InvitationButtons({ invitationId }: { invitationId: string }) {
         return;
       }
       toast.success("Invitation declined.");
-      router.push("/teams");
+      if (declinedHref === null) router.refresh();
+      else router.push(declinedHref);
     } catch {
       toast.error("Something went wrong. Check your connection and try again.");
     } finally {
@@ -49,7 +56,7 @@ export function InvitationButtons({ invitationId }: { invitationId: string }) {
   }
 
   return (
-    <div className="flex gap-2">
+    <div role={teamName ? "group" : undefined} aria-label={teamName ? `Invitation to ${teamName}` : undefined} className="flex gap-2">
       <Button size="sm" disabled={pending !== null} onClick={() => void accept()}>
         {pending === "accept" ? <IconLoader2 className="animate-spin" /> : <IconCheck />} Join team
       </Button>

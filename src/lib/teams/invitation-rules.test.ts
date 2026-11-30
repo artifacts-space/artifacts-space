@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { invitationPageState, invitationRefusal, inviteMode, showsTeam, teamWorkspacePath, visibleInvitations, type InvitationFacts, type InvitationViewer } from "./invitation-rules";
+import { UNDELIVERED_INVITATION_NOTE, invitationPageState, invitationRefusal, invitationRowStatus, inviteeNotice, inviteMode, sentInvitationNote, showsTeam, teamWorkspacePath, visibleInvitations, type InvitationFacts, type InvitationViewer } from "./invitation-rules";
 
 const now = new Date("2026-11-11T12:00:00Z");
 const later = new Date("2026-11-18T12:00:00Z");
@@ -123,5 +123,54 @@ describe("visibleInvitations", () => {
 
   it("should match addresses whatever their letter case", () => {
     expect(visibleInvitations([row("Late@Example.com", 2, true)], newest([["late@example.com", 2]]))).toHaveLength(1);
+  });
+});
+
+describe("inviteeNotice", () => {
+  const waiting = [{ id: "inv-1", teamName: "Caresola" }, { id: "inv-2", teamName: "Northwind" }];
+
+  it("should hand the invitations to join when the viewer has confirmed the invited address", () => {
+    expect(inviteeNotice(waiting, { email: "kim@example.com", emailVerified: true })).toEqual({ kind: "open", invitations: waiting });
+  });
+
+  it("should name no team, inviter, or role when the viewer's address is not confirmed", () => {
+    const notice = inviteeNotice(waiting, { email: "kim@example.com", emailVerified: false });
+    expect(notice).toEqual({ kind: "verify", email: "kim@example.com" });
+    expect(JSON.stringify(notice)).not.toMatch(/Caresola|Northwind|inv-/);
+  });
+
+  it("should say nothing when no invitation waits, confirmed or not", () => {
+    expect(inviteeNotice([], { email: "kim@example.com", emailVerified: true })).toEqual({ kind: "none" });
+    expect(inviteeNotice([], { email: "kim@example.com", emailVerified: false })).toEqual({ kind: "none" });
+  });
+});
+
+describe("invitationRowStatus", () => {
+  it("should say when an open invitation's email did not go out", () => {
+    expect(invitationRowStatus({ expired: false, delivered: false }, "Dec 7, 2026")).toBe("Email not sent · expires Dec 7, 2026");
+  });
+
+  it("should say expired before anything else when the link stopped working", () => {
+    expect(invitationRowStatus({ expired: true, delivered: false }, "Nov 20, 2026")).toBe("Expired Nov 20, 2026");
+    expect(invitationRowStatus({ expired: true, delivered: true }, "Nov 20, 2026")).toBe("Expired Nov 20, 2026");
+  });
+
+  it("should say invited when the email went out and the link works", () => {
+    expect(invitationRowStatus({ expired: false, delivered: true }, "Dec 7, 2026")).toBe("Invited · expires Dec 7, 2026");
+  });
+});
+
+describe("sentInvitationNote", () => {
+  it("should warn the inviter when the email did not go out, whatever the send was", () => {
+    for (const resent of [true, false]) {
+      expect(sentInvitationNote({ resent, delivered: false })).toEqual({ text: UNDELIVERED_INVITATION_NOTE, warning: true });
+      expect(sentInvitationNote({ resent, delivered: false }, true).warning).toBe(true);
+    }
+  });
+
+  it("should confirm a send, a resend, and a new link for an expired invitation when the email went out", () => {
+    expect(sentInvitationNote({ resent: false, delivered: true })).toEqual({ text: "Invitation sent.", warning: false });
+    expect(sentInvitationNote({ resent: true, delivered: true })).toEqual({ text: "Invitation sent again.", warning: false });
+    expect(sentInvitationNote({ resent: false, delivered: true }, true)).toEqual({ text: "New invitation sent.", warning: false });
   });
 });

@@ -1,7 +1,7 @@
 # Workspaces, homes, projects, and harnesses
 
 Part of the agent and contributor guide, [AGENTS.md](../../AGENTS.md), whose
-rules apply here too. Read this before you change workspace lists, moving artifacts between Personal and teams, leaving a team, the sidebar's projects, or agent harness labels.
+rules apply here too. Read this before you change workspace lists, moving artifacts between Personal and teams, leaving a team, team invitations, the sidebar's projects, or agent harness labels.
 
 ## Workspaces and an artifact's home
 
@@ -126,6 +126,48 @@ none; `departure.db.test.ts` runs the preview, the move, and the hand-over.
 `e2e/team-leave.spec.ts` runs both dialogs on `/dev/team` (`?leaving=<n>`,
 `?move=wait|refuse`), whose leave actions are an in-memory stand-in
 (`src/components/dev/fixture-leave.tsx`).
+
+## Invitations
+
+A person joins a team only through an invitation to their address, and
+only with Join on an invitation (`acceptInvitationAction` in
+`src/app/invitations/actions.ts`, which checks the invitation is addressed
+to the signed-in account and lets Better Auth check the address is
+confirmed). Every surface that offers Join or Decline uses those actions
+through `InvitationButtons`; never add a second way to accept.
+
+- **Waiting invitations show where people land** (30 Nov 2026: an invited
+  person signed in and saw only Personal). Someone who signs in directly,
+  with Google, or never opens the email still finds them: a notice above
+  the workspace on /app, in every scope, and on /teams
+  (`InvitationNotice` in `src/components/teams/invitation-notice.tsx`).
+  It is not in the inbox: an invitation reaches people who have no account
+  yet, and the inbox holds only what happened to an account. Join opens the
+  team's workspace with its welcome card; Decline stays and reloads.
+- **Only the confirmed owner of the address sees the team.** What the
+  notice may show is `inviteeNotice` in `invitation-rules.ts`, read through
+  `listInvitationsForViewer` (`src/lib/teams/queries.ts`): open, unexpired
+  invitations to the account's own address, any letter case, less teams the
+  person is already in. An account whose address is not confirmed learns
+  only that a team invited that address and how to confirm it, never the
+  team, inviter, or role, as on the invitation page (`showsTeam`).
+  `invitation-queries.db.test.ts` fails if another address, or an
+  unconfirmed one, is shown a team.
+- **The inviter sees what went wrong.** The Members list keeps an expired
+  invitation for 30 days with "Send a new invitation", and marks an open
+  one whose email did not go out "Email not sent" with Resend and Copy
+  invitation link (`invitationRowStatus`). A refused address is never
+  saved (see auth-and-abuse.md); any other failed send is saved and marked
+  (`recordInvitationDelivery`), and the invite dialog and the toast say so
+  (`sentInvitationNote`). A resend that goes out clears the mark.
+- Addresses match exactly, apart from letter case. Gmail's dots and `+`
+  tags are other addresses here: someone invited as `kim.lee@gmail.com`
+  who signs in as `kimlee@gmail.com` is not shown the invitation. The
+  inviter sends a new one to the address the person signs in with.
+- `e2e/invitation-notice.spec.ts` checks the notice and the Members row on
+  the fixtures (`/dev/workspace?invited=open|verify`, `/dev/team`), with
+  axe; `e2e/invite-flow-db.spec.ts` joins, declines, and checks the
+  unconfirmed case against a database.
 
 ## Projects in the sidebar
 

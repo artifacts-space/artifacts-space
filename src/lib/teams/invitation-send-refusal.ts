@@ -20,7 +20,7 @@ import { INVITATION_BUDGET_CODE } from "@/lib/email/budget-rules";
  * invitation went out. Do not set that handler without moving this hand-off.
  */
 
-/** The refusals the inviter is told about. Any other error from the send stays swallowed, as before. */
+/** The refusals the inviter is told about at once. Any other failure is noted as `failed`, and the invitation stays, marked as not delivered. */
 const refusalCodes: ReadonlySet<string> = new Set([UNDELIVERABLE_ADDRESS_CODE, INVITATION_BUDGET_CODE]);
 
 /** True when `error` is one of the two refusals to show: an address that cannot receive mail, or the daily budget. */
@@ -33,20 +33,30 @@ export function isInvitationSendRefusal(error: unknown): error is APIError {
 
 interface SendOutcome {
   refusal: APIError | null;
+  /** The email did not go out, for any reason: a refusal, or Sendir down or not set up. */
+  failed: boolean;
 }
 
 const outcomes = new AsyncLocalStorage<SendOutcome>();
 
-/** Notes `error` when it is a refusal to show and a caller is listening. Anything else is ignored. */
+/**
+ * Notes a failed invitation email when a caller is listening: every failure
+ * as `failed`, so the invitation can be marked as not delivered, and a
+ * refusal to show as `refusal` too. Nothing is noted without a caller.
+ */
 export function noteInvitationSendRefusal(error: unknown): void {
   const outcome = outcomes.getStore();
-  if (!outcome || !isInvitationSendRefusal(error)) return;
-  outcome.refusal = error;
+  if (!outcome) return;
+  outcome.failed = true;
+  if (isInvitationSendRefusal(error)) outcome.refusal = error;
 }
 
-/** Runs `call` and returns its result with the refusal the invitation email met inside it, if any. */
-export async function withInvitationSendRefusal<T>(call: () => Promise<T>): Promise<{ result: T; refusal: APIError | null }> {
-  const outcome: SendOutcome = { refusal: null };
+/**
+ * Runs `call` and returns its result with the refusal the invitation email
+ * met inside it, if any, and whether the email failed for any reason.
+ */
+export async function withInvitationSendRefusal<T>(call: () => Promise<T>): Promise<{ result: T; refusal: APIError | null; failed: boolean }> {
+  const outcome: SendOutcome = { refusal: null, failed: false };
   const result = await outcomes.run(outcome, call);
-  return { result, refusal: outcome.refusal };
+  return { result, refusal: outcome.refusal, failed: outcome.failed };
 }

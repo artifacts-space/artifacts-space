@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./support/test";
 
 import { storedText } from "./support/inline-edit-db";
-import { closeInviteDb, invitationState, leaveTestTeam, openInvitations, seedInvitation, storedTeamRole, useUpTeamInvitations, waitingReviews, welcomeDismissed } from "./support/invite-db";
+import { cancelTestInvitation, closeInviteDb, invitationEmailFailed, invitationState, leaveTestTeam, openInvitations, seedInvitation, setEmailVerified, storedTeamRole, useUpTeamInvitations, waitingReviews, welcomeDismissed } from "./support/invite-db";
 import {
   addTestMember,
   cleanUp,
@@ -267,4 +267,87 @@ test("should say why a closed invitation cannot be used, and open the team for s
   await page.getByRole("button", { name: `Open ${teamName}` }).or(page.getByRole("link", { name: `Open ${teamName}` })).click();
   await page.waitForURL(new RegExp(`/app\\?team=${team.slug}$`));
   await leaveTestTeam(team.id, devId);
+});
+
+test("should offer a waiting invitation on the workspace to someone who never opened the email, and join it in one step", async ({ page }) => {
+  const devId = await signInAsDev(page);
+  const { ownerId, team, teamName } = await teamOwnedBySomeoneElse();
+  const elsewhere = await teamOwnedBySomeoneElse();
+  const invitationId = await seedInvitation({ teamId: team.id, inviterId: ownerId, email: "DEV@artifacts.space" });
+  // Addressed to someone else: never shown to this account.
+  const theirs = await seedInvitation({ teamId: elsewhere.team.id, inviterId: elsewhere.ownerId, email: `someone-${elsewhere.team.id.slice(0, 6)}@example.com` });
+
+  await page.goto("/app");
+  const notice = page.locator("[data-slot=invitation-notice]");
+  await expect(notice.getByRole("heading", { name: "A team invited you" })).toBeVisible();
+  await expect(notice).toContainText(teamName);
+  await expect(notice).toContainText("invited you as member. Join to edit the team's artifacts with them.");
+  await expect(page.getByText(elsewhere.teamName)).toHaveCount(0);
+
+  await notice.getByRole("button", { name: "Join team" }).click();
+  await page.waitForURL(new RegExp(`/app\\?team=${team.slug}$`));
+  await expect(page.locator("[data-slot=team-welcome]").getByRole("heading", { name: `Welcome to ${teamName}` })).toBeVisible();
+  await expect(notice, "a joined team's invitation is gone").toHaveCount(0);
+  expect(await storedTeamRole(team.id, devId)).toBe("member");
+  expect((await invitationState(invitationId)).status).toBe("accepted");
+  expect((await invitationState(theirs)).status).toBe("pending");
+  await leaveTestTeam(team.id, devId);
+});
+
+test("should decline a waiting invitation from the workspace and stay there", async ({ page }) => {
+  await signInAsDev(page);
+  const { ownerId, team, teamName } = await teamOwnedBySomeoneElse();
+  const invitationId = await seedInvitation({ teamId: team.id, inviterId: ownerId, email: devEmail });
+
+  await page.goto("/app");
+  const notice = page.locator("[data-slot=invitation-notice]");
+  await expect(notice).toContainText(teamName);
+  await notice.getByRole("button", { name: "Decline" }).click();
+  await expect(page.getByText("Invitation declined.")).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  expect(page.url()).toMatch(/\/app$/);
+  expect((await invitationState(invitationId)).status).toBe("rejected");
+});
+
+test("should tell an account with an unconfirmed address to confirm it, and name no team, on the workspace and the teams page", async ({ page, context }) => {
+  const devId = await signInAsDev(page);
+  const { ownerId, team, teamName } = await teamOwnedBySomeoneElse();
+  const invitationId = await seedInvitation({ teamId: team.id, inviterId: ownerId, email: devEmail });
+  await setEmailVerified(devId, false);
+  try {
+    // The session cookie keeps the user for 5 minutes; without it the server reads the address's state again.
+    await context.clearCookies({ name: /session_data/ });
+    for (const path of ["/app", "/teams"]) {
+      await page.goto(path);
+      const notice = page.locator("[data-slot=invitation-notice]");
+      await expect(notice.getByRole("heading", { name: "Confirm your email to see your invitation" }), path).toBeVisible();
+      await expect(notice, path).toContainText(`A team invited ${devEmail}.`);
+      await expect(notice.getByRole("button", { name: "Sign in with an email link" }), path).toBeVisible();
+      await expect(page.getByText(teamName), path).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Join team" }), path).toHaveCount(0);
+    }
+  } finally {
+    await setEmailVerified(devId, true);
+    await cancelTestInvitation(invitationId);
+    await context.clearCookies({ name: /session_data/ });
+  }
+});
+
+test("should say on the Members list when an invitation's email did not go out, and send it again", async ({ page }) => {
+  const devId = await signInAsDev(page);
+  const team = await createTestTeam(devId, "owner");
+  seeded.teamIds.push(team.id);
+  const email = `not-sent-${team.id.slice(0, 6)}@example.com`;
+  const invitationId = await seedInvitation({ teamId: team.id, inviterId: devId, email, emailFailed: true });
+
+  await page.goto(`/teams/${team.slug}`);
+  const row = page.getByRole("table", { name: "Members" }).locator("[data-member-row=invitation]");
+  await expect(row).toHaveAttribute("data-undelivered", "true");
+  await expect(row).toContainText("Email not sent");
+  await page.getByRole("button", { name: `Actions for the invitation to ${email}` }).click();
+  await page.getByRole("menuitem", { name: "Resend" }).click();
+  await expect(page.getByText("Invitation sent again.")).toBeVisible();
+  await expect(row).not.toHaveAttribute("data-undelivered", "true");
+  await expect(row).toContainText("Invited · expires");
+  expect(await invitationEmailFailed(invitationId)).toBe(false);
 });
