@@ -156,7 +156,12 @@ Never add a third.
   - A GET changes nothing. The fragment never reaches the server, the
     page only reads what the link opens (`previewInvitationLinkAction`),
     and only the Join press, a server action, uses it up. Mail scanners
-    that fetch or even render the link leave it working.
+    that fetch or even render the link leave it working. Once the page
+    has read the secret, it takes it out of the address bar and the
+    history entry and keeps it for that tab only (sessionStorage by
+    invitation, `invitation-link-tab-store.ts`), so a reload in the same
+    tab still works; a browser that refuses storage keeps it in the
+    address. A join forgets it.
   - The secret opens one invitation and its address: every read and the
     use name the invitation id and the hash together, and the address
     signed in is read from the invitation, never from the request.
@@ -166,9 +171,17 @@ Never add a third.
     A failed send keeps the earlier link. A press that used the link but
     did not join (no session, or Better Auth refused the accept) gives it
     back (`releaseInvitationLink`), only while the invitation is open and
-    the link unchanged.
-  - Signed in as another inbox, nothing changes until the person chooses
-    "Switch account and join"; the other session ends only once the new
+    the link unchanged. An account that the link signed in to and that is
+    already in the team joins nothing new: it lands in the team and the
+    link stays used.
+  - Signed in as another inbox, or to an unconfirmed account at another
+    spelling of the invited inbox (the link would sign in to the invited
+    address's own account), nothing changes until the person chooses
+    "Switch account and join"; a confirmed account at another Gmail
+    spelling joins as itself, and the invited address itself, confirmed
+    or not, joins with one press. In a switch, the browser stops the
+    earlier account's notifications only once the server says it went
+    through; the other session ends only once the new
     one exists, so a sign-in that makes no session leaves the person as
     they were. The invitation never joins the account that was signed in,
     and a session for any inbox but the invited one is ended at once (its
@@ -180,7 +193,11 @@ Never add a third.
   - The inviter never holds the secret: "Copy invitation link" on the
     Members list copies the page without it, which asks the person to sign
     in.
-  - Link checks and presses count against `invitationLinkByNetwork`.
+  - Link checks and presses count against `invitationLinkByNetwork`
+    (high, for a company behind one address), and those whose secret
+    opened the invitation against `invitationLinkByInvitation` too, so a
+    leaked link is capped from any network and wrong secrets never use up
+    the real link's tries.
 - **One Gmail inbox is one person** (the owner, 30 Nov 2026). Gmail ignores
   dots and anything after `+` before the @, and `googlemail.com` is
   `gmail.com`, so `mailboxKey` (`src/lib/auth/mailbox-key-rules.ts`) merges
@@ -195,8 +212,12 @@ Never add a third.
   first went to) or replaces (one open invitation per inbox). Better
   Auth's accept and decline compare addresses apart from case only, so
   before either, `addressInvitationTo` writes the account's own spelling
-  on the invitation, only when both reach the same inbox; for every other
-  domain that can change only letter case. Never compare invitation
+  on the invitation, only when both reach the same inbox and the
+  account's address is confirmed (read from its row, not the session);
+  for every other domain that can change only letter case. An
+  unconfirmed account never changes it: the emailed link signs in as the
+  stored address, so it would move the invited person's sign-in into an
+  account nobody proved. Never compare invitation
   addresses with `lower()` again.
 
 - **Waiting invitations show where people land** (30 Nov 2026: an invited

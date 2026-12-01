@@ -54,8 +54,10 @@ export interface InvitationLinkViewer {
 
 /**
  * What the link shows:
- * - `join`: signed out, or signed in as the invited address; one press signs in (when needed) and joins.
- * - `switch`: signed in as another address; the person chooses to switch to the invited one and join, or stay.
+ * - `join`: signed out, signed in as the invited address, or signed in to a confirmed account at
+ *   another Gmail spelling of the invited inbox; one press signs in (when needed) and joins.
+ * - `switch`: signed in as another address, or to an unconfirmed account at another spelling of the
+ *   invited inbox; the person chooses to switch to the invited address and join, or stay.
  * - `member`: the viewer is already in the team.
  * - `used`, `expired`, `canceled`, `declined`: the invitation is closed.
  * - `dead`: the link opens nothing (a wrong or replaced secret, or one already used while the
@@ -64,6 +66,19 @@ export interface InvitationLinkViewer {
 export type InvitationLinkState = "join" | "switch" | "member" | "used" | "expired" | "canceled" | "declined" | "dead";
 
 const closedStates: Record<string, InvitationLinkState> = { accepted: "used", canceled: "canceled", rejected: "declined" };
+
+/**
+ * Whether a press of Join keeps the viewer in their own account. The
+ * invited address itself does, confirmed or not: signing in with the link
+ * confirms it. Another spelling of the same inbox does only when its
+ * address is confirmed (Join then readdresses the invitation to it):
+ * unconfirmed, the link's sign-in would leave it for the invited address's
+ * own account, so the person chooses that switch.
+ */
+function joinsAsViewer(viewer: InvitationLinkViewer, invitedEmail: string): boolean {
+  if (viewer.email.toLowerCase() === invitedEmail.toLowerCase()) return true;
+  return viewer.emailVerified && sameMailbox(viewer.email, invitedEmail);
+}
 
 /**
  * Decides what the link shows. `invitation` is null unless the id and the
@@ -77,7 +92,7 @@ export function invitationLinkState(invitation: InvitationLinkFacts | null, view
   if (closed) return closed;
   if (invitation.status !== "pending" || invitation.linkUsed) return "dead";
   if (invitation.expiresAt.getTime() <= now.getTime()) return "expired";
-  if (viewer && !sameMailbox(viewer.email, invitation.email)) return "switch";
+  if (viewer && !joinsAsViewer(viewer, invitation.email)) return "switch";
   return "join";
 }
 
@@ -109,7 +124,7 @@ export function invitationLinkRefusal(state: InvitationLinkState): string {
     case "expired":
       return "This invitation expired. Ask the person who invited you to send a new one.";
     case "canceled":
-      return "This invitation was canceled.";
+      return "This invitation was canceled. If you got a newer invitation email, use the link in that one.";
     case "declined":
       return "You declined this invitation.";
     case "used":

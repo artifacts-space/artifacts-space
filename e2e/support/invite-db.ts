@@ -145,12 +145,12 @@ export async function sessionCount(userId: string): Promise<number> {
 }
 
 /**
- * Clears the invitation-link limit for every network. Locally every request
- * comes from one "unknown" network, so the whole run would share one
- * 15-minute allowance; each test starts with a fresh one.
+ * Clears the invitation-link limits for every network and invitation.
+ * Locally every request comes from one "unknown" network, so the whole run
+ * would share one 15-minute allowance; each test starts with a fresh one.
  */
 export async function resetInvitationLinkLimit(): Promise<void> {
-  await db().query(`delete from rate_limit_bucket where key like 'invitationLinkByNetwork:%'`);
+  await db().query(`delete from rate_limit_bucket where key like 'invitationLinkByNetwork:%' or key like 'invitationLinkByInvitation:%'`);
 }
 
 /** Clears one inviter's invitation limits (teamInviteByUserHour and teamInviteByUserDay), so a local run of many invitations is not refused at 20 an hour. */

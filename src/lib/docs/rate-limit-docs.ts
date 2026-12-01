@@ -12,7 +12,7 @@ export type RefusalShape = "mcp-429" | "tool-error" | "http-429" | "form" | "not
 
 interface LimitPlacement {
   /** Who is counted: a user, a token, a team, a canvas, or a network address. */
-  per: "user" | "token" | "team" | "canvas" | "network" | "email address" | "connection" | "code or refresh token";
+  per: "user" | "token" | "team" | "canvas" | "network" | "email address" | "connection" | "code or refresh token" | "invitation";
   /** Where the limit is checked, in words. */
   where: string;
   refusal: RefusalShape;
@@ -77,6 +77,7 @@ export const rateLimitPlacements: Record<RateLimitName, LimitPlacement> = {
   magicLinkByEmailMinute: { per: "email address", where: "Sign-in links, from any network", refusal: "http-429", group: "Sign-in and OAuth" },
   magicLinkByEmail: { per: "email address", where: "Sign-in links, from any network", refusal: "http-429", group: "Sign-in and OAuth" },
   invitationLinkByNetwork: { per: "network", where: "Opening and using team invitation links from the invitation email (IPv6 counts by /64)", refusal: "form", group: "Sign-in and OAuth" },
+  invitationLinkByInvitation: { per: "invitation", where: "Opening and using one team invitation's emailed link, from any network (only tries whose link opens that invitation count)", refusal: "form", group: "Sign-in and OAuth" },
   passwordSignInByNetwork: { per: "network", where: "Password sign-in tries (accounts given a password only; IPv6 counts by /64)", refusal: "http-429", group: "Sign-in and OAuth" },
   passwordSignInByNetworkDay: { per: "network", where: "Password sign-in tries, each day", refusal: "http-429", group: "Sign-in and OAuth" },
   passwordSignInByNetworkEmail: { per: "network", where: "Password sign-in tries for one email address from one network", refusal: "http-429", group: "Sign-in and OAuth" },

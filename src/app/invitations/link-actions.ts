@@ -44,18 +44,25 @@ export interface InvitationLinkView {
   team: InvitationTeamView | null;
 }
 
-/** The invitation the link opens, the signed-in viewer, and what the link shows them. Counts one try for the network. */
+/**
+ * The invitation the link opens, the signed-in viewer, and what the link
+ * shows them. Counts one try for the network, and one for the invitation
+ * when the secret opened it: a wrong secret never uses up the real link's
+ * tries.
+ */
 async function readLink(input: z.input<typeof linkSchema>) {
   const { invitationId, token } = linkSchema.parse(input);
   const requestHeaders = await headers();
   await enforceRateLimit("invitationLinkByNetwork", networkPrefixKey(requestHeaders));
   const tokenHash = hashInvitationLinkToken(token);
   const [invitation, session] = await Promise.all([findInvitationByLink(invitationId, tokenHash), getSession()]);
+  if (invitation) await enforceRateLimit("invitationLinkByInvitation", invitation.id);
   const viewer: InvitationLinkViewer | null = session
     ? { email: session.user.email, emailVerified: session.user.emailVerified, isMember: invitation ? await isInTeam(session.user.id, invitation.teamId) : false }
     : null;
   const sessionToken = session?.session.token ?? null;
-  return { invitationId, tokenHash, requestHeaders, sessionToken, invitation, viewer, state: invitationLinkState(invitation, viewer, new Date()) };
+  const viewerId = session?.user.id ?? null;
+  return { invitationId, tokenHash, requestHeaders, sessionToken, viewerId, invitation, viewer, state: invitationLinkState(invitation, viewer, new Date()) };
 }
 
 function teamView(invitation: LinkedInvitation): InvitationTeamView {
@@ -76,10 +83,10 @@ export async function previewInvitationLinkAction(input: z.input<typeof linkSche
   }
 }
 
-/** The session to join with: its headers and the address of its account. */
+/** The session to join with: its headers and its account. */
 interface JoinSession {
   headers: Headers;
-  email: string;
+  userId: string;
 }
 
 /** The link as read: the request, and the session it came with. */
@@ -105,7 +112,7 @@ async function endEarlierSession(token: string): Promise<void> {
  * (signInAsProvenAddress). Null when no session could be made.
  */
 async function sessionForJoin(plan: { kind: "accept" } | { kind: "sign-in"; endCurrentSession: boolean }, email: string, link: ReadLink): Promise<JoinSession | null> {
-  if (plan.kind === "accept") return link.viewer ? { headers: link.requestHeaders, email: link.viewer.email } : null;
+  if (plan.kind === "accept") return link.viewerId ? { headers: link.requestHeaders, userId: link.viewerId } : null;
   const signedIn = await signInAsProvenAddress(getAuth().api, email, link.requestHeaders);
   if (signedIn && plan.endCurrentSession && link.sessionToken) await endEarlierSession(link.sessionToken);
   return signedIn;
@@ -114,13 +121,17 @@ async function sessionForJoin(plan: { kind: "accept" } | { kind: "sign-in"; endC
 /**
  * Everything after the link was used: the session, then Better Auth's
  * accept. Any failure gives the link back (releaseInvitationLink), so the
- * person can press Join again from the same email.
+ * person can press Join again from the same email. An account that is
+ * already in the team (say through an invitation to another spelling of
+ * the inbox, sent before one inbox had one invitation) joins nothing new:
+ * it lands in the team, and the link stays used.
  */
-async function joinWithUsedLink(link: ReadLink, plan: { kind: "accept" } | { kind: "sign-in"; endCurrentSession: boolean }, email: string): Promise<ActionResult<null>> {
+async function joinWithUsedLink(link: ReadLink, plan: { kind: "accept" } | { kind: "sign-in"; endCurrentSession: boolean }, invitation: LinkedInvitation, email: string): Promise<ActionResult<null>> {
   try {
     const joined = await sessionForJoin(plan, email, link);
     if (!joined) return { success: false, error: "We could not sign you in with this link. Sign in, then join from this page." };
-    await addressInvitationTo(link.invitationId, joined.email);
+    if (await isInTeam(joined.userId, invitation.teamId)) return { success: true, data: null };
+    await addressInvitationTo(link.invitationId, joined.userId);
     await getAuth().api.acceptInvitation({ body: { invitationId: link.invitationId }, headers: joined.headers });
     return { success: true, data: null };
   } catch (error) {
@@ -157,7 +168,7 @@ export async function joinWithInvitationLinkAction(input: z.input<typeof joinSch
     if ("refusal" in planned) return { success: false, error: planned.refusal };
     const email = await consumeInvitationLink(link.invitationId, link.tokenHash, new Date());
     if (!email) return { success: false, error: invitationLinkRefusal("dead") };
-    const result = await joinWithUsedLink(link, planned.plan, email);
+    const result = await joinWithUsedLink(link, planned.plan, planned.invitation, email);
     if (!result.success) {
       await releaseInvitationLink(link.invitationId, link.tokenHash);
       return result;

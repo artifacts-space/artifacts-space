@@ -64,7 +64,7 @@ export function closedCopy(state: InvitationPageState | InvitationLinkState, tea
     case "used":
       return { title: "This invitation was already used", body: <>Each invitation joins {teamName} once. If you left the team, ask {who} for a new one.</> };
     case "canceled":
-      return { title: "This invitation was canceled", body: <>Ask {who} for a new one if you still want to join {teamName}.</> };
+      return { title: "This invitation was canceled", body: <>If you got a newer invitation email, use the link in that one. If not, ask {who} for a new one if you still want to join {teamName}.</> };
     case "declined":
       return { title: "You declined this invitation", body: <>Ask {who} for a new one if you change your mind about {teamName}.</> };
     default:

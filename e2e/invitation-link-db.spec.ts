@@ -102,6 +102,10 @@ test("should create the account, confirm it, and join from one press on the emai
   await expect(invited.page.getByText(`invited ${email} as member`)).toBeVisible();
   await expect(invited.page.getByText("Joining signs you in with this address. You need no password and no other email.")).toBeVisible();
   await expectNoAxeViolations(invited.page.locator("main"));
+  // The secret leaves the address bar once read; a reload in the same tab still opens the invitation.
+  await expect(invited.page).toHaveURL(new RegExp(`/invitations/${invitationId}$`));
+  await invited.page.reload();
+  await expect(invited.page.getByRole("heading", { name: `Join ${teamName}` })).toBeVisible();
   expect(await accountFor(email), "opening the page made no account").toBeNull();
   expect(await invitationLinkFacts(invitationId)).toEqual({ status: "pending", hasLink: true, linkUsed: false });
 

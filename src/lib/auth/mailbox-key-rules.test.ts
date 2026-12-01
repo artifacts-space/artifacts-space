@@ -40,8 +40,16 @@ describe("mailboxSpelling", () => {
     expect(mailboxSpelling("kimsmith+x@googlemail.com", [kim])).toBe("kim.smith@gmail.com");
   });
 
-  it("should keep the address when an account has it exactly, apart from case", () => {
-    expect(mailboxSpelling("KimSmith@gmail.com", [kim, { email: "kimsmith@gmail.com", emailVerified: false }])).toBeNull();
+  it("should keep the address when a confirmed account has it exactly, apart from case", () => {
+    expect(mailboxSpelling("KimSmith@gmail.com", [{ email: "kimsmith@gmail.com", emailVerified: true }, kim])).toBeNull();
+  });
+
+  it("should keep the address when an unconfirmed account has it exactly and no account at the inbox is confirmed", () => {
+    expect(mailboxSpelling("kimsmith@gmail.com", [{ email: "kimsmith@gmail.com", emailVerified: false }, { ...kim, emailVerified: false }])).toBeNull();
+  });
+
+  it("should choose the confirmed account at the same Gmail inbox when an unconfirmed account has the exact address", () => {
+    expect(mailboxSpelling("KimSmith@gmail.com", [kim, { email: "kimsmith@gmail.com", emailVerified: false }])).toBe("kim.smith@gmail.com");
   });
 
   it("should never choose an unconfirmed account", () => {
@@ -49,7 +57,7 @@ describe("mailboxSpelling", () => {
   });
 
   it("should take the first confirmed account when several share the inbox", () => {
-    expect(mailboxSpelling("kimsmith@gmail.com", [{ ...kim, emailVerified: false }, { email: "kim.smith+old@gmail.com", emailVerified: true }, kim])).toBe("kim.smith+old@gmail.com");
+    expect(mailboxSpelling("kimsmith@gmail.com", [{ email: "kim.smith+old@gmail.com", emailVerified: true }, kim, { ...kim, emailVerified: false }])).toBe("kim.smith+old@gmail.com");
   });
 
   it("should never choose anything for an address at another domain", () => {

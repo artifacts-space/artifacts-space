@@ -89,25 +89,34 @@ export async function openInvitation(teamId: string, email: string): Promise<{ r
 /**
  * Before Better Auth accepts or declines an open invitation for an account,
  * writes the account's own spelling of the address on it, only when both
- * reach the same inbox (mailbox-key-rules.ts). Better Auth's accept and
- * decline compare the two addresses apart from letter case and nothing
- * else, so without this an account at `kimsmith@gmail.com` could never take
- * an invitation sent to `kim.smith@gmail.com`. Every other check stays
- * Better Auth's (open, unexpired, confirmed address, team not full). For
- * any address but Gmail the key is the lowercased address, so this can only
- * change letter case, which Better Auth ignores anyway. The caller must have
- * found the invitation for that account's inbox.
+ * reach the same inbox (mailbox-key-rules.ts) and the account's address is
+ * confirmed. Better Auth's accept and decline compare the two addresses
+ * apart from letter case and nothing else, so without this an account at
+ * `kimsmith@gmail.com` could never take an invitation sent to
+ * `kim.smith@gmail.com`. Every other check stays Better Auth's (open,
+ * unexpired, confirmed address, team not full). For any address but Gmail
+ * the key is the lowercased address, so this can only change letter case,
+ * which Better Auth ignores anyway.
+ *
+ * The address and whether it is confirmed are read from the account's row
+ * in the same statement, never from a session cookie (which keeps them for
+ * minutes) or the caller. An unconfirmed account never changes the address:
+ * the invitation link signs in as the address stored here, so an account
+ * nobody proved could otherwise move the invited person's sign-in into
+ * itself (an unverified GitHub address can make one).
  */
-export async function addressInvitationTo(invitationId: string, accountEmail: string): Promise<void> {
-  await getDb()
-    .update(teamInvitation)
-    .set({ email: accountEmail })
-    .where(and(
-      eq(teamInvitation.id, invitationId),
-      eq(teamInvitation.status, "pending"),
-      eq(teamInvitation.mailboxKey, mailboxKey(accountEmail)),
-      sql`lower(${teamInvitation.email}) <> ${accountEmail.toLowerCase()}`,
-    ));
+export async function addressInvitationTo(invitationId: string, userId: string): Promise<void> {
+  await getDb().execute(sql`
+    update team_invitation as invited
+    set email = account.email
+    from "user" as account
+    where account.id = ${userId}
+      and account.email_verified
+      and invited.id = ${invitationId}
+      and invited.status = 'pending'
+      and invited.mailbox_key = account.mailbox_key
+      and lower(invited.email) <> lower(account.email)
+  `);
 }
 
 /** The role of the open invitation to the inbox `email` reaches in a team, or null when none is open. */

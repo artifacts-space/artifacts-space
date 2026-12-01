@@ -11,9 +11,10 @@ import { isGmailAddress, mailboxKey, mailboxSpelling, type MailboxAccount } from
  * looks a person up by their exact address, apart from letter case, so a
  * sign-in as `kimsmith@gmail.com` would make a second, empty account next to
  * a confirmed `kim.smith@gmail.com`. These hooks hand Better Auth the
- * existing account's spelling first, and Better Auth then signs in to it
- * with every check it already makes. Only a confirmed account is ever
- * chosen, and only for gmail.com and googlemail.com addresses.
+ * existing confirmed account's spelling first, and Better Auth then signs
+ * in to it with every check it already makes. Only a confirmed account is
+ * ever chosen, and only for gmail.com and googlemail.com addresses; it wins
+ * over an unconfirmed account at the exact address (mailboxSpelling).
  */
 
 /** Finds the accounts whose address reaches the same inbox as `email`, oldest first. */
@@ -21,19 +22,21 @@ export type MailboxAccountFinder = (email: string) => Promise<MailboxAccount[]>;
 
 /**
  * The accounts at `email`'s inbox, from the `mailbox_key` column, in the
- * order mailboxSpelling relies on: the account with exactly this address
- * first, then confirmed ones, oldest first within each. So the cap never
- * hides the exact account (which keeps its own address) or a confirmed one
- * behind unconfirmed ones. On an inbox that already has two confirmed
- * accounts (made before this rule), each exact address reaches its own
- * account and every other spelling reaches the older one.
+ * order mailboxSpelling relies on: confirmed ones first, the account with
+ * exactly this address first among them, then oldest. So the cap never
+ * hides a confirmed account behind unconfirmed ones, and a confirmed
+ * account at the exact address always comes first. On an inbox that
+ * already has two confirmed accounts (made before this rule), each exact
+ * address reaches its own account and every other spelling reaches the
+ * older one; an unconfirmed account at the exact address gives way to the
+ * oldest confirmed one.
  */
 export async function accountsAtMailbox(email: string): Promise<MailboxAccount[]> {
   return getDb()
     .select({ email: user.email, emailVerified: user.emailVerified })
     .from(user)
     .where(eq(user.mailboxKey, mailboxKey(email)))
-    .orderBy(desc(sql`lower(${user.email}) = ${email.toLowerCase()}`), desc(user.emailVerified), asc(user.createdAt))
+    .orderBy(desc(user.emailVerified), desc(sql`lower(${user.email}) = ${email.toLowerCase()}`), asc(user.createdAt))
     .limit(10);
 }
 
@@ -57,8 +60,8 @@ function requestedEmail(body: unknown): { body: object; email: string } | null {
 
 /**
  * A Better Auth plugin: a request for a sign-in link to a Gmail address
- * that no account has exactly, while a confirmed account has another
- * spelling of the same inbox, asks for that account's spelling instead. The
+ * that no confirmed account has exactly, while a confirmed account has
+ * another spelling of the same inbox, asks for that account's spelling instead. The
  * email still reaches the same inbox, and following the link signs in to
  * the existing account rather than making a new one. It runs on the HTTP
  * route and on direct server calls (an invitation link's sign-in) alike.
@@ -84,7 +87,7 @@ export function gmailMailboxSignIn(find: MailboxAccountFinder = accountsAtMailbo
 
 /**
  * Google's `mapProfileToUser`: a Google sign-in whose Gmail address no
- * account has exactly, while a confirmed account has another spelling of
+ * confirmed account has exactly, while a confirmed account has another spelling of
  * the same inbox, signs in with that account's spelling. Better Auth then
  * finds the account and links Google to it under its usual rules (Google
  * verified the address, the account's address is confirmed, no password

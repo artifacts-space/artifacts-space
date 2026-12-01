@@ -7,6 +7,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { previewInvitationLinkAction, type InvitationLinkView } from "@/app/invitations/link-actions";
 import { Button } from "@/components/ui/button";
 import { readInvitationLinkToken } from "@/lib/teams/invitation-link-rules";
+import { keepInvitationLinkToken, keptInvitationLinkToken, tabStore } from "@/lib/teams/invitation-link-tab-store";
 import { withNextPath } from "@/lib/safe-next";
 
 import { DeadLinkState, InvitationLinkContent } from "./invitation-link-view";
@@ -19,9 +20,21 @@ function subscribeToHash(onChange: () => void) {
   };
 }
 
-/** The link secret in the address, "" when there is none, or null on the server, which never sees the fragment. */
-function useLinkToken(): string | null {
-  return useSyncExternalStore(subscribeToHash, () => readInvitationLinkToken(window.location.hash) ?? "", () => null);
+/**
+ * The link secret: in the address, else the one this tab kept; "" when
+ * there is none, or null on the server, which never sees the fragment.
+ * Once this tab keeps it (invitation-link-tab-store.ts), the secret leaves
+ * the address bar and the history entry, and a reload in the same tab still
+ * opens the link. A browser that refuses storage keeps it in the address.
+ */
+function useLinkToken(invitationId: string): string | null {
+  const token = useSyncExternalStore(subscribeToHash, () => readInvitationLinkToken(window.location.hash) ?? keptInvitationLinkToken(tabStore(), invitationId) ?? "", () => null);
+  useEffect(() => {
+    const inAddress = readInvitationLinkToken(window.location.hash);
+    if (!inAddress || !keepInvitationLinkToken(tabStore(), invitationId, inAddress)) return;
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+  }, [invitationId, token]);
+  return token;
 }
 
 interface Preview {
@@ -106,7 +119,7 @@ function PreviewError({ error, onRetry }: { error: string; onRetry: () => void }
  */
 export function InvitationLinkGate({ invitationId, signedIn, children }: { invitationId: string; signedIn: boolean; children: React.ReactNode }) {
   const router = useRouter();
-  const token = useLinkToken();
+  const token = useLinkToken(invitationId);
   const [attempt, setAttempt] = useState(0);
   const preview = useLinkPreview(invitationId, token, attempt);
   const signInPath = withNextPath("/sign-in", invitationPath(invitationId));

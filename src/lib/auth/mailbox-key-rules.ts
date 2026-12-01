@@ -61,23 +61,26 @@ export interface MailboxAccount {
 
 /**
  * The address to sign in with instead of `email`, or null to keep it: when
- * `email` is a Gmail address that no account has exactly, but an account
- * with a confirmed address reaches the same inbox under another spelling,
- * sign in to that account rather than create a second one. `accounts` are
- * the accounts with the same mailbox key, as accountsAtMailbox orders them:
- * the exact address first, then confirmed ones, oldest first within each,
- * so the first confirmed one is the oldest. Keep that order: the lookup is
- * capped, and it is what keeps the exact and the confirmed accounts in the
- * list. An unconfirmed account is never chosen for another spelling:
- * nobody has proved they own its inbox. Its own exact address still keeps
- * it, even when a confirmed spelling exists.
+ * `email` is a Gmail address and an account with a confirmed address
+ * reaches the same inbox under another spelling, sign in to that account
+ * rather than create a second one or reach an unconfirmed one. `accounts`
+ * are the accounts with the same mailbox key, as accountsAtMailbox orders
+ * them: confirmed ones first, the exact address first among them, then
+ * oldest. So the first confirmed one is the exact address when that is
+ * confirmed, else the oldest. Keep that order: the lookup is capped, and it
+ * is what keeps a confirmed account in the list.
+ *
+ * A confirmed account at the exact address keeps it. An unconfirmed account
+ * at the exact address gives way to a confirmed account at the same inbox:
+ * nobody has proved they own the unconfirmed one (a GitHub sign-in with an
+ * unverified address can make it), and the person who holds the inbox
+ * already has the confirmed one. An unconfirmed account is never chosen for
+ * another spelling. With no confirmed account, the address is kept.
  */
 export function mailboxSpelling(email: string, accounts: readonly MailboxAccount[]): string | null {
   if (!isGmailAddress(email)) return null;
   const lowered = email.toLowerCase();
-  // Load-bearing, not covered by the order: an account at exactly this address keeps it,
-  // even unconfirmed beside a confirmed spelling (the link it gets proves the inbox).
-  if (accounts.some((account) => account.email.toLowerCase() === lowered)) return null;
-  const confirmed = accounts.find((account) => account.emailVerified && sameMailbox(account.email, email));
-  return confirmed ? confirmed.email : null;
+  const confirmed = accounts.filter((account) => account.emailVerified && sameMailbox(account.email, email));
+  if (confirmed.some((account) => account.email.toLowerCase() === lowered)) return null;
+  return confirmed[0]?.email ?? null;
 }

@@ -84,7 +84,7 @@ beforeEach(() => {
   mocks.isInTeam.mockResolvedValue(false);
   mocks.passwordAccount.mockResolvedValue(false);
   mocks.consume.mockResolvedValue("ann@example.com");
-  mocks.signIn.mockResolvedValue({ headers: invitedHeaders, email: "ann@example.com" });
+  mocks.signIn.mockResolvedValue({ headers: invitedHeaders, userId: "u-ann", email: "ann@example.com" });
   mocks.acceptInvitation.mockResolvedValue({});
   mocks.rateLimit.mockResolvedValue(undefined);
   linkOpens(invitation);
@@ -219,7 +219,7 @@ describe("joinWithInvitationLinkAction", () => {
 
     expect(result.success).toBe(true);
     expect(mocks.signIn).not.toHaveBeenCalled();
-    expect(mocks.addressInvitationTo).toHaveBeenCalledWith("inv-1", "annsmith+work@googlemail.com");
+    expect(mocks.addressInvitationTo).toHaveBeenCalledWith("inv-1", "u-annsmith+work@googlemail.com");
     expect(mocks.addressInvitationTo.mock.invocationCallOrder[0]).toBeLessThan(mocks.acceptInvitation.mock.invocationCallOrder[0] ?? 0);
   });
 
@@ -235,10 +235,29 @@ describe("joinWithInvitationLinkAction", () => {
   });
 
   it("should address the invitation to the account the link signed in to before it joins", async () => {
-    mocks.signIn.mockResolvedValue({ headers: invitedHeaders, email: "ann@example.com" });
     await joinWithInvitationLinkAction({ invitationId: "inv-1", token, switchAccount: false });
 
-    expect(mocks.addressInvitationTo).toHaveBeenCalledWith("inv-1", "ann@example.com");
+    expect(mocks.addressInvitationTo).toHaveBeenCalledWith("inv-1", "u-ann");
+  });
+
+  it("should ask for a choice, changing nothing, when signed in to an unconfirmed account at another Gmail spelling of the invited inbox", async () => {
+    linkOpens({ ...invitation, email: "ann.smith@gmail.com" });
+    mocks.session.mockResolvedValue(signedInAs("annsmith@gmail.com", false));
+    const result = await joinWithInvitationLinkAction({ invitationId: "inv-1", token, switchAccount: false });
+
+    expect(result).toEqual({ success: false, error: "This invitation is for another email address. Choose to switch accounts to join." });
+    expectNothingHappened();
+    expect(mocks.addressInvitationTo).not.toHaveBeenCalled();
+  });
+
+  it("should land in the team and keep the link used when the account the link signed in to is already in it", async () => {
+    mocks.isInTeam.mockImplementation((userId: string, teamId: string) => Promise.resolve(userId === "u-ann" && teamId === "team-1"));
+    const result = await joinWithInvitationLinkAction({ invitationId: "inv-1", token, switchAccount: false });
+
+    expect(result).toEqual({ success: true, data: { slug: "northwind" } });
+    expect(mocks.acceptInvitation, "Better Auth would refuse a second membership").not.toHaveBeenCalled();
+    expect(mocks.addressInvitationTo).not.toHaveBeenCalled();
+    expect(mocks.release, "the link stays used").not.toHaveBeenCalled();
   });
 
   it("should not join when no session could be made", async () => {
@@ -248,6 +267,22 @@ describe("joinWithInvitationLinkAction", () => {
     expect(result.success).toBe(false);
     expect(mocks.acceptInvitation).not.toHaveBeenCalled();
     expect(mocks.release).toHaveBeenCalled();
+  });
+
+  it("should count a try against the invitation only when the secret opened it", async () => {
+    await joinWithInvitationLinkAction({ invitationId: "inv-1", token: newInvitationLinkToken(), switchAccount: false });
+    expect(mocks.rateLimit).not.toHaveBeenCalledWith("invitationLinkByInvitation", expect.anything());
+
+    await joinWithInvitationLinkAction({ invitationId: "inv-1", token, switchAccount: false });
+    expect(mocks.rateLimit).toHaveBeenCalledWith("invitationLinkByInvitation", "inv-1");
+  });
+
+  it("should do nothing when the invitation's link is over its limit", async () => {
+    mocks.rateLimit.mockImplementation((name: string) => name === "invitationLinkByInvitation" ? Promise.reject(new Error("limited")) : Promise.resolve());
+    const result = await joinWithInvitationLinkAction({ invitationId: "inv-1", token, switchAccount: false });
+
+    expect(result.success).toBe(false);
+    expectNothingHappened();
   });
 
   it("should do nothing when the network is over its limit", async () => {

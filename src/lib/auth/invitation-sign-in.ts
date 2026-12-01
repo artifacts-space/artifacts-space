@@ -9,8 +9,15 @@ import { catchSignInLink } from "@/lib/auth/sign-in-link-capture";
  */
 export interface ProvenAddressAuth {
   signInMagicLink: (input: { body: { email: string }; headers: Headers }) => Promise<unknown>;
-  magicLinkVerify: (input: { query: { token: string }; headers: Headers; returnHeaders: true }) => Promise<{ headers: Headers; response: { user: { email: string } } }>;
+  magicLinkVerify: (input: { query: { token: string }; headers: Headers; returnHeaders: true }) => Promise<{ headers: Headers; response: { user: { id: string; email: string } } }>;
   signOut: (input: { headers: Headers }) => Promise<unknown>;
+}
+
+/** A session signInAsProvenAddress made: headers that carry it, and its account. */
+export interface ProvenSession {
+  headers: Headers;
+  userId: string;
+  email: string;
 }
 
 /** The request's headers with no cookies, so nothing the browser sent stands in for the new session. */
@@ -38,13 +45,13 @@ function withoutCookies(requestHeaders: Headers): Headers {
  * signed in can differ from `email` in its spelling, never in its inbox.
  *
  * Returns headers that carry the new session, for calls later in the same
- * request, and the address of the account signed in; or null when no link
+ * request, and the id and address of the account signed in; or null when no link
  * was made (Better Auth makes none for an account that signs in with a
  * password or for an agent's address), or when the account signed in does
  * not reach the same inbox as `email` (that session is ended at once, and
  * since its cookie was already set, the browser ends up signed out).
  */
-export async function signInAsProvenAddress(auth: ProvenAddressAuth, email: string, requestHeaders: Headers): Promise<{ headers: Headers; email: string } | null> {
+export async function signInAsProvenAddress(auth: ProvenAddressAuth, email: string, requestHeaders: Headers): Promise<ProvenSession | null> {
   const signedOut = withoutCookies(requestHeaders);
   const url = await catchSignInLink(() => auth.signInMagicLink({ body: { email }, headers: signedOut }));
   const token = url ? new URL(url).searchParams.get("token") : null;
@@ -59,5 +66,5 @@ export async function signInAsProvenAddress(auth: ProvenAddressAuth, email: stri
     await auth.signOut({ headers: sessionHeaders });
     return null;
   }
-  return { headers: sessionHeaders, email: answer.response.user.email };
+  return { headers: sessionHeaders, userId: answer.response.user.id, email: answer.response.user.email };
 }

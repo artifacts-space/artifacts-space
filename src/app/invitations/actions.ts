@@ -17,16 +17,18 @@ const invitationIdSchema = z.string().trim().min(1).max(200);
 
 /**
  * The signed-in person and their open invitation, only when it is addressed
- * to their inbox (mailbox-key-rules.ts). The invitation then carries the
- * account's own spelling of the address, so Better Auth's own recipient
- * check, which ignores only letter case, passes for another Gmail spelling
- * of the same inbox too (addressInvitationTo).
+ * to their inbox (mailbox-key-rules.ts). When the account's address is
+ * confirmed, the invitation then carries the account's own spelling of the
+ * address, so Better Auth's own recipient check, which ignores only letter
+ * case, passes for another Gmail spelling of the same inbox too
+ * (addressInvitationTo). An unconfirmed account never changes the address,
+ * on accept or decline: the emailed link signs in as that address.
  */
 async function requireOwnInvitation(invitationId: string) {
   const session = await getSession();
   if (!session) redirect("/sign-in");
   const invitation = await getInvitationForEmail(invitationIdSchema.parse(invitationId), session.user.email);
-  if (invitation) await addressInvitationTo(invitation.id, session.user.email);
+  if (invitation && session.user.emailVerified) await addressInvitationTo(invitation.id, session.user.id);
   return { userId: session.user.id, invitation };
 }
 

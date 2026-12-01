@@ -33,6 +33,7 @@ describe.runIf(Boolean(databaseUrl))("mailbox keys with a database", async () =>
   const owner = id("owner");
   const kim = id("kim");
   const ab = id("ab");
+  const unproven = id("unproven");
   // Unique per run, so other rows in a shared test database never match.
   const kimLocal = `kim.smith.${tag}`;
   const kimGmail = `${kimLocal}@gmail.com`;
@@ -47,6 +48,8 @@ describe.runIf(Boolean(databaseUrl))("mailbox keys with a database", async () =>
       { id: owner, name: "Owner", email: `${owner}@example.com` },
       { id: kim, name: "Kim", email: kimGmail, emailVerified: true, createdAt: at(-2) },
       { id: ab, name: "AB", email: company, emailVerified: true },
+      // Kim's inbox under another spelling, never confirmed: what a GitHub sign-in with an unverified address can make.
+      { id: unproven, name: "Not Kim", email: `${kimLocal.replaceAll(".", "")}+gh@gmail.com`, emailVerified: false, createdAt: at(-1) },
     ]);
     await db.insert(team).values({ id: teamId, name: "Mailbox team", slug: teamId, personal: false });
     await db.insert(teamMember).values([{ id: id("m-owner"), teamId, userId: owner, role: "owner" }, { id: id("m-ab"), teamId, userId: ab, role: "member" }]);
@@ -63,7 +66,7 @@ describe.runIf(Boolean(databaseUrl))("mailbox keys with a database", async () =>
   afterAll(async () => {
     const db = getDb();
     await db.delete(team).where(eq(team.id, teamId));
-    await db.delete(user).where(inArray(user.id, [owner, kim, ab]));
+    await db.delete(user).where(inArray(user.id, [owner, kim, ab, unproven]));
   });
 
   it("should compute the same key in SQL as mailboxKey for every case", async () => {
@@ -138,34 +141,44 @@ describe.runIf(Boolean(databaseUrl))("mailbox keys with a database", async () =>
     expect(status).toEqual({ [id("kim")]: "canceled", [id("dup-old")]: "canceled", [id("dup-new")]: "pending", [id("colleague")]: "pending" });
   });
 
-  it("should readdress an invitation only to another spelling of its own inbox", async () => {
-    await addressInvitationTo(id("dup-new"), `${kimLocal}2@gmail.com`);
-    await addressInvitationTo(id("colleague"), company);
-    const before = await getDb().select({ id: teamInvitation.id, email: teamInvitation.email }).from(teamInvitation).where(inArray(teamInvitation.id, [id("dup-new"), id("colleague")]));
-    expect(Object.fromEntries(before.map((row) => [row.id, row.email]))).toEqual({ [id("dup-new")]: `${kimLocal}+two@gmail.com`, [id("colleague")]: company.replace("a.b.", "ab.") });
+  it("should readdress an invitation only to a confirmed account's spelling of its own inbox", async () => {
+    const readAddresses = async () => Object.fromEntries((await getDb().select({ id: teamInvitation.id, email: teamInvitation.email }).from(teamInvitation).where(inArray(teamInvitation.id, [id("dup-new"), id("colleague")]))).map((row) => [row.id, row.email]));
+    const unchanged = { [id("dup-new")]: `${kimLocal}+two@gmail.com`, [id("colleague")]: company.replace("a.b.", "ab.") };
+    // Another inbox (the owner), another person at a company (a.b@ for ab@), and an account at Kim's inbox nobody confirmed.
+    await addressInvitationTo(id("dup-new"), owner);
+    await addressInvitationTo(id("colleague"), ab);
+    await addressInvitationTo(id("dup-new"), unproven);
+    expect(await readAddresses(), "an unconfirmed account never moves the invitation's address").toEqual(unchanged);
 
-    await addressInvitationTo(id("dup-new"), kimGmail);
-    const [after] = await getDb().select({ email: teamInvitation.email }).from(teamInvitation).where(eq(teamInvitation.id, id("dup-new")));
-    expect(after?.email).toBe(kimGmail);
+    await addressInvitationTo(id("dup-new"), kim);
+    expect((await readAddresses())[id("dup-new")]).toBe(kimGmail);
   });
 
   it("should look up sign-in accounts by inbox for Gmail and exactly for every other domain", async () => {
-    expect(await accountsAtMailbox(`${kimLocal.replaceAll(".", "")}@googlemail.com`)).toEqual([{ email: kimGmail, emailVerified: true }]);
+    expect(await accountsAtMailbox(`${kimLocal.replaceAll(".", "")}@googlemail.com`)).toEqual([{ email: kimGmail, emailVerified: true }, { email: `${kimLocal.replaceAll(".", "")}+gh@gmail.com`, emailVerified: false }]);
     expect(await accountsAtMailbox(company.replace("a.b.", "ab."))).toEqual([]);
   });
 
-  it("should keep the exact and the confirmed accounts in the capped lookup behind more older spellings than the cap", async () => {
+  it("should put confirmed accounts first in the capped lookup, the exact address first among them, ahead of more older spellings than the cap", async () => {
     const lee = `lee.${tag}`;
     const older = Array.from({ length: 11 }, (_, index) => ({ id: id(`lee-${String(index)}`), name: "Lee", email: `${lee}+${String(index)}@gmail.com`, createdAt: at(-20 + index) }));
+    // Two confirmed accounts, as an inbox made before the rule can have: the newer one is looked up by its own address.
+    const oldest = { id: id("lee-oldest"), name: "Lee", email: `${lee}+old@gmail.com`, emailVerified: true, createdAt: at(-30) };
     const confirmed = { id: id("lee-confirmed"), name: "Lee", email: `${lee}@gmail.com`, emailVerified: true, createdAt: at(-1) };
-    await getDb().insert(user).values([...older, confirmed]);
-    const found = await accountsAtMailbox(`${lee.replaceAll(".", "")}@googlemail.com`);
+    await getDb().insert(user).values([...older, oldest, confirmed]);
     const exact = `${lee}+10@gmail.com`;
-    const foundExact = await accountsAtMailbox(exact);
-    await getDb().delete(user).where(inArray(user.id, [...older.map((row) => row.id), confirmed.id]));
-    expect(found[0]).toEqual({ email: confirmed.email, emailVerified: true });
+    const [found, foundExact, foundConfirmed] = [
+      await accountsAtMailbox(`${lee.replaceAll(".", "")}@googlemail.com`),
+      await accountsAtMailbox(exact),
+      await accountsAtMailbox(confirmed.email),
+    ];
+    await getDb().delete(user).where(inArray(user.id, [...older.map((row) => row.id), oldest.id, confirmed.id]));
+    const [leeOldest, leeConfirmed, leeExact] = [{ email: oldest.email, emailVerified: true }, { email: confirmed.email, emailVerified: true }, { email: exact, emailVerified: false }];
     expect(found).toHaveLength(10);
-    expect(foundExact[0], "the exact address comes first, past the cap").toEqual({ email: exact, emailVerified: false });
-    expect(mailboxSpelling(exact, foundExact), "an address an account holds is never rewritten").toBeNull();
+    expect(found.slice(0, 2), "confirmed first, oldest first").toEqual([leeOldest, leeConfirmed]);
+    expect(foundExact.slice(0, 3), "then the unconfirmed exact address, past the cap").toEqual([leeOldest, leeConfirmed, leeExact]);
+    expect(mailboxSpelling(exact, foundExact), "an unconfirmed exact address gives way to the oldest confirmed account").toBe(oldest.email);
+    expect(foundConfirmed.slice(0, 2), "a confirmed exact address comes first").toEqual([leeConfirmed, leeOldest]);
+    expect(mailboxSpelling(confirmed.email, foundConfirmed), "a confirmed exact address keeps its own account").toBeNull();
   });
 });

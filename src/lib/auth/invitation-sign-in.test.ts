@@ -101,6 +101,19 @@ describe("signInAsProvenAddress", () => {
     expect(tables.user.map((row) => row.id)).toEqual(["u-kim"]);
   });
 
+  it("should sign in to the confirmed account at the same Gmail inbox when an unconfirmed account has the exact address", async () => {
+    tables.user.push(
+      { id: "u-kim", email: "kim.smith@gmail.com", emailVerified: true, name: "Kim", createdAt: at(10), updatedAt: at(10) },
+      { id: "u-planted", email: "kimsmith@gmail.com", emailVerified: false, name: "Not Kim", createdAt: at(5), updatedAt: at(5) },
+    );
+
+    const signedIn = await signInAsProvenAddress(auth.api, "kimsmith@gmail.com", requestHeaders());
+
+    expect(signedIn).toMatchObject({ userId: "u-kim", email: "kim.smith@gmail.com" });
+    expect(tables.user.find((row) => row.id === "u-planted"), "the unconfirmed account stays unconfirmed").toMatchObject({ emailVerified: false });
+    expect(tables.session.map((row) => row.userId)).toEqual(["u-kim"]);
+  });
+
   it("should never sign in to an unconfirmed account at another Gmail spelling", async () => {
     tables.user.push({ id: "u-kim", email: "kim.smith@gmail.com", emailVerified: false, name: "Kim", createdAt: at(10), updatedAt: at(10) });
 
@@ -135,7 +148,7 @@ describe("signInAsProvenAddress", () => {
     const signOut = vi.fn(() => Promise.resolve());
     const stray = {
       signInMagicLink: () => Promise.resolve(keepCaughtSignInLink(`${origin}/api/auth/magic-link/verify?token=t1`)),
-      magicLinkVerify: () => Promise.resolve({ headers: new Headers({ "set-cookie": "better-auth.session_token=stray; Path=/" }), response: { user: { email: "someone-else@example.com" } } }),
+      magicLinkVerify: () => Promise.resolve({ headers: new Headers({ "set-cookie": "better-auth.session_token=stray; Path=/" }), response: { user: { id: "u-else", email: "someone-else@example.com" } } }),
       signOut,
     };
 

@@ -93,6 +93,19 @@ describe("social sign-in account linking", () => {
     }
   });
 
+  it("should land a Gmail sign-in in the confirmed account at the same inbox when an unconfirmed account has the exact address", async () => {
+    const userId = existingUser(tables, { verified: true, address: "firstlast@gmail.com" });
+    const now = new Date();
+    tables.user.push({ id: "planted", email: "first.last@gmail.com", emailVerified: false, name: "Not Sam", image: null, createdAt: now, updatedAt: now });
+    stubProviders({ google: { sub: "g-exact", email: "first.last@gmail.com", email_verified: true } });
+
+    await signInWith(auth, "google");
+
+    expect(googleAccounts()).toEqual([expect.objectContaining({ userId, accountId: "g-exact" })]);
+    expect(tables.session.map((row) => row.userId)).toEqual([userId]);
+    expect(tables.user.find((row) => row.id === "planted")).toMatchObject({ emailVerified: false });
+  });
+
   it("should never join an unconfirmed account at the same Gmail inbox under another spelling", async () => {
     const userId = existingUser(tables, { verified: false, address: "firstlast@gmail.com" });
     stubProviders({ google: { sub: "g-dots", email: "first.last@gmail.com", email_verified: true } });

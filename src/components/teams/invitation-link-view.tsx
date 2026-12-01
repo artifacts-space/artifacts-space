@@ -6,8 +6,9 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { joinWithInvitationLinkAction, type InvitationLinkView } from "@/app/invitations/link-actions";
-import { forgetThisBrowser } from "@/components/notifications/push/forget-this-browser";
+import { unsubscribeThisBrowser } from "@/components/notifications/push/push-client";
 import { Button } from "@/components/ui/button";
+import { forgetInvitationLinkToken, tabStore } from "@/lib/teams/invitation-link-tab-store";
 import { teamWorkspacePath } from "@/lib/teams/invitation-rules";
 import { roleLabel } from "@/lib/teams/roles";
 import { withNextPath } from "@/lib/safe-next";
@@ -23,10 +24,27 @@ interface LinkProps {
 }
 
 /**
+ * Turns notifications off in this browser once a switch of accounts went
+ * through, so a shared computer stops showing the earlier account's. Only
+ * the browser can do it now: the earlier session has ended, and the
+ * server drops that account's record of this browser when the push service
+ * next says the subscription is gone. Never throws.
+ */
+async function stopEarlierAccountNotifications(): Promise<void> {
+  try {
+    await unsubscribeThisBrowser();
+  } catch {
+    // Joining matters more; the push service drops the subscription anyway.
+  }
+}
+
+/**
  * The Join press: signs in as the invited address when needed and joins, in
  * one server action, then opens the team's workspace with a full page load,
  * so every part of the page reads the new session. `switchAccount` is the
- * person's own choice to leave the account they are signed in with.
+ * person's own choice to leave the account they are signed in with; this
+ * browser forgets that account's notifications only once the server says
+ * the switch went through. The tab forgets the link's secret once it joined.
  */
 function JoinButton({ invitationId, token, switchAccount, label, onRefused }: { invitationId: string; token: string; switchAccount: boolean; label: string; onRefused: () => void }) {
   const [pending, setPending] = useState(false);
@@ -34,8 +52,6 @@ function JoinButton({ invitationId, token, switchAccount, label, onRefused }: { 
   async function join() {
     setPending(true);
     try {
-      // A shared computer should not keep showing the other account's notifications.
-      if (switchAccount) await forgetThisBrowser();
       const result = await joinWithInvitationLinkAction({ invitationId, token, switchAccount });
       if (!result.success) {
         toast.error(result.error);
@@ -43,6 +59,8 @@ function JoinButton({ invitationId, token, switchAccount, label, onRefused }: { 
         onRefused();
         return;
       }
+      forgetInvitationLinkToken(tabStore(), invitationId);
+      if (switchAccount) await stopEarlierAccountNotifications();
       // Stays pending while the workspace loads, so a second press cannot send the link again.
       window.location.assign(teamWorkspacePath(result.data.slug));
     } catch {

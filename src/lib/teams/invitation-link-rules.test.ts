@@ -47,8 +47,14 @@ describe("invitationLinkState", () => {
 
   it("should offer to join a signed-in Gmail spelling of the invited inbox, and nothing looser at other domains", () => {
     expect(invitationLinkState({ ...open, email: "kim.smith@gmail.com" }, { ...ann, email: "kimsmith+x@googlemail.com" }, now)).toBe("join");
+    expect(invitationLinkState({ ...open, email: "kim.smith@gmail.com" }, { ...ann, email: "Kim.Smith@gmail.com", emailVerified: false }, now)).toBe("join");
     expect(invitationLinkState({ ...open, email: "a.b@company.com" }, { ...ann, email: "ab@company.com" }, now)).toBe("switch");
     expect(invitationLinkState({ ...open, email: "a.b@company.com" }, { ...ann, email: "a.b+x@company.com" }, now)).toBe("switch");
+  });
+
+  it("should ask for a choice when signed in to an unconfirmed account at another Gmail spelling of the invited inbox", () => {
+    // Join would sign in as the invited address and leave this account, so the person chooses it.
+    expect(invitationLinkState({ ...open, email: "kim.smith@gmail.com" }, { ...ann, email: "kimsmith@gmail.com", emailVerified: false }, now)).toBe("switch");
   });
 
   it("should open nothing when the id and secret matched no invitation", () => {

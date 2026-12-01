@@ -50,9 +50,9 @@ export function emptyTables(): Tables {
 /** Every magic link the test instances "emailed", newest last. */
 export const sentLinks: string[] = [];
 
-/** The accounts at an address's inbox, in accountsAtMailbox's order (exact address, then confirmed, then oldest), read from the memory tables. */
+/** The accounts at an address's inbox, in accountsAtMailbox's order (confirmed, then the exact address, then oldest), read from the memory tables. */
 export function memoryMailboxFinder(tables: Tables): MailboxAccountFinder {
-  const rank = (row: Tables["user"][number], address: string) => [row.email.toLowerCase() === address.toLowerCase() ? 0 : 1, row.emailVerified ? 0 : 1, Number(row.createdAt)];
+  const rank = (row: Tables["user"][number], address: string) => [row.emailVerified ? 0 : 1, row.email.toLowerCase() === address.toLowerCase() ? 0 : 1, Number(row.createdAt)];
   const before = (a: number[], b: number[]) => a.findIndex((value, index) => value !== b[index]);
   return (address) => Promise.resolve(
     tables.user

@@ -34,18 +34,20 @@ rules apply here too. Read this before you change sign-in (GitHub, Google, passw
     (`googleMailboxProfile`) and a before hook on the sign-in link request
     (`gmailMailboxSignIn`, so the link goes to the account's spelling of
     the same inbox) do it when the address is at `gmail.com` or
-    `googlemail.com`, no account has it exactly, and an account whose
-    address is confirmed reaches the same inbox (`mailboxSpelling`,
+    `googlemail.com`, no confirmed account has it exactly, and an account
+    whose address is confirmed reaches the same inbox (`mailboxSpelling`,
     `mailbox_key` column). Better Auth's linking rules above then apply
     unchanged. An unconfirmed account is never chosen, an address Google
     did not verify borrows nothing, and no other domain is loosened. The
     per-address sign-in link limits count per inbox (`magicLinkChecks`).
     GitHub sign-in does not do this yet. Accounts made before the rule
-    are not merged. An address an account holds exactly always reaches
-    that account, confirmed or not; any other spelling of an inbox with
-    two confirmed accounts reaches the older one (`accountsAtMailbox`
-    orders the exact address first, then confirmed accounts, then
-    oldest). Find
+    are not merged. A confirmed account at the exact address keeps it; an
+    unconfirmed one there (a GitHub sign-in with an unverified address can
+    make one) gives way to a confirmed account at the same Gmail inbox,
+    and keeps its address only when the inbox has none; any other
+    spelling of an inbox with two confirmed accounts reaches the older one
+    (`accountsAtMailbox` orders confirmed accounts first, the exact
+    address first among them, then oldest). Find
     them with `select mailbox_key, count(*) from "user" group by 1 having
     count(*) > 1`. The rule lives twice, `mailboxKey` and the SQL
     function `mailbox_key` behind the stored columns: changing it means
@@ -360,7 +362,11 @@ rules apply here too. Read this before you change sign-in (GitHub, Google, passw
   the same way, and refuses password and agent accounts the same way as a
   sign-in link does. It is not a sign-in link request: the bot check and
   the sign-in link limits guard emails sent to strangers, and this sends
-  none; `invitationLinkByNetwork` limits it instead. Sign-in links are
+  none; `invitationLinkByNetwork` and `invitationLinkByInvitation` limit
+  it instead. Sign-in links are
   still stored as Better Auth issues them (`storeToken` is its default,
   "plain"); they live 10 minutes. The invitation secret is stored only as
-  a hash.
+  a hash. The address it signs in as is the one stored on the
+  invitation, which only a confirmed account's own spelling of the same
+  inbox may replace (`addressInvitationTo`): an unconfirmed account must
+  never move the invited person's sign-in into itself.
