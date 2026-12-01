@@ -41,7 +41,8 @@ function withoutCookies(requestHeaders: Headers): Headers {
  * request, and the address of the account signed in; or null when no link
  * was made (Better Auth makes none for an account that signs in with a
  * password or for an agent's address), or when the account signed in does
- * not reach the same inbox as `email` (that session is ended at once).
+ * not reach the same inbox as `email` (that session is ended at once, and
+ * since its cookie was already set, the browser ends up signed out).
  */
 export async function signInAsProvenAddress(auth: ProvenAddressAuth, email: string, requestHeaders: Headers): Promise<{ headers: Headers; email: string } | null> {
   const signedOut = withoutCookies(requestHeaders);
@@ -52,6 +53,8 @@ export async function signInAsProvenAddress(auth: ProvenAddressAuth, email: stri
   const sessionHeaders = new Headers(signedOut);
   applySetCookies(sessionHeaders, answer.headers.getSetCookie());
   // The link proved one inbox: a session for any other is ended at once and never used.
+  // Its cookie already replaced the browser's, so this leaves the browser signed out.
+  // Unreachable today: every spelling Better Auth or gmailMailboxSignIn picks passes sameMailbox.
   if (!sameMailbox(answer.response.user.email, email)) {
     await auth.signOut({ headers: sessionHeaders });
     return null;

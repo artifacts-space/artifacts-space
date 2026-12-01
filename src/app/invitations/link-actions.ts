@@ -99,8 +99,10 @@ async function endEarlierSession(token: string): Promise<void> {
  * The session for the join: the current one when the viewer is already the
  * confirmed invited inbox, else a new session for the invited address.
  * When asked, the earlier session ends only once the new one exists, so a
- * failed sign-in leaves the person signed in as before. Null when no
- * session could be made.
+ * sign-in that makes no session (an address with a password, an agent's)
+ * leaves the person signed in as before. A session for the wrong inbox,
+ * which should never happen, is ended and leaves the browser signed out
+ * (signInAsProvenAddress). Null when no session could be made.
  */
 async function sessionForJoin(plan: { kind: "accept" } | { kind: "sign-in"; endCurrentSession: boolean }, email: string, link: ReadLink): Promise<JoinSession | null> {
   if (plan.kind === "accept") return link.viewer ? { headers: link.requestHeaders, email: link.viewer.email } : null;

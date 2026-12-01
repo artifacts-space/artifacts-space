@@ -169,9 +169,11 @@ Never add a third.
     the link unchanged.
   - Signed in as another inbox, nothing changes until the person chooses
     "Switch account and join"; the other session ends only once the new
-    one exists, so a failed sign-in leaves the person as they were. The
-    invitation never joins the account that was signed in, and a session
-    for any inbox but the invited one is ended at once.
+    one exists, so a sign-in that makes no session leaves the person as
+    they were. The invitation never joins the account that was signed in,
+    and a session for any inbox but the invited one is ended at once (its
+    cookie already replaced the old one, so that browser ends signed out;
+    no spelling reaches that branch today).
   - An address that signs in with a password, or an agent's, gets no
     sign-in from the link (as with emailed sign-in links); the person
     signs in and joins as before.
