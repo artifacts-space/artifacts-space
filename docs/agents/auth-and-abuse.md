@@ -18,6 +18,51 @@ rules apply here too. Read this before you change sign-in (GitHub, Google, passw
     `hd` claim equal to the address's domain. A consumer Google account on an
     outside address stays "verified" after its owner loses that mailbox. A
     Google account that is already linked keeps signing in.
+  - GitHub lets a person make any address primary before confirming it.
+    A GitHub sign-in that would create an account from an address GitHub
+    does not report verified is refused in `validateUserInfo`
+    (`githubIdentityProblem` in `github-sign-in-rules.ts`, Better Auth's
+    `emailVerified` for the `create-user` action; anything but true is
+    unverified) with `github_email_not_verified`, shown as the neutral
+    address message: a sentence of its own would tell the visitor that no
+    account has the address. Signing in to an account GitHub is already
+    linked to still works, and linking is left to Better Auth's own rule,
+    which already wants a verified address. So no sign-in creates an
+    unconfirmed account any more (magic links and Google create confirmed
+    ones, the owner's script too); accounts made before the rule remain,
+    and agents' user rows are unconfirmed by design and never sign in.
+    `github-sign-in.test.ts` runs it through the callback.
+  - Unproven access is revoked when an address is proved. An unconfirmed
+    account could make API tokens, agents and their tokens, OAuth grants
+    and apps, MCP connections, browser notifications, and team
+    invitations: none of those checks `email_verified` (only accepting an
+    invitation does, `requireEmailVerificationOnInvitation`). When such an
+    account's address becomes confirmed (an emailed sign-in link, an
+    invitation link, which signs in through one, or a linked provider that
+    now reports the address verified), Better Auth's emailed-link check
+    deletes social logins and sessions (`revokeUnprovenAccountAccess`), and
+    a Postgres trigger on `"user"` (`drizzle/0057_revoke_unproven_access.sql`)
+    revokes the rest in the same statement as the change: sessions, the
+    account's API tokens and those of agents it added, OAuth apps it
+    registered (with every grant through them), OAuth access and refresh
+    tokens and approvals, MCP connection records, push subscriptions,
+    pending invitations it sent (canceled), and OAuth authorization codes
+    for it in `verification`. The confirming sign-in makes its session
+    after the change, so that one is kept. It is a trigger, not a Better
+    Auth hook, because only Postgres sees the old and new value together
+    (Better Auth's before hook gets only the changed fields, its after hook
+    only the new row), and because over Neon's HTTP driver a hook could not
+    make its deletes one transaction with the change; no path, script, or
+    older code can confirm an address without it.
+    `src/lib/auth/unproven-access-rules.ts` is its source of truth: its test
+    fails when a column that points at a user is neither revoked nor kept
+    with a reason, and when the migration differs from the listed
+    statements; `unproven-access.db.test.ts` runs it against Postgres. A
+    new kind of credential or grant goes in that list and in a new
+    migration that replaces the function. People already in a team the
+    account created stay (removing them is the team owner's call). A
+    browser that holds a revoked session may keep the 5-minute session
+    cookie cache until it expires.
   - Only the browser redirect flow signs in with Google
     (`disableIdTokenSignIn`). The server fixes the scopes (openid, email,
     profile): `socialSignInGuard` refuses `scopes` and `additionalParams` on
@@ -42,8 +87,8 @@ rules apply here too. Read this before you change sign-in (GitHub, Google, passw
     per-address sign-in link limits count per inbox (`magicLinkChecks`).
     GitHub sign-in does not do this yet. Accounts made before the rule
     are not merged. A confirmed account at the exact address keeps it; an
-    unconfirmed one there (a GitHub sign-in with an unverified address can
-    make one) gives way to a confirmed account at the same Gmail inbox,
+    unconfirmed one there (before GitHub sign-in refused unverified
+    addresses, one could make it) gives way to a confirmed account at the same Gmail inbox,
     and keeps its address only when the inbox has none; any other
     spelling of an inbox with two confirmed accounts reaches the older one
     (`accountsAtMailbox` orders confirmed accounts first, the exact

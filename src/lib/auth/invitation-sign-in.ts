@@ -35,7 +35,8 @@ function withoutCookies(requestHeaders: Headers): Headers {
  * created when there is none, through the same user hooks (personal team,
  * username), with the address confirmed; an unconfirmed account is
  * confirmed and loses the access it gained before (Better Auth's
- * `revokeUnprovenAccountAccess`); and the new session's cookie is set on the
+ * `revokeUnprovenAccountAccess`, and the trigger unproven-access-rules.ts
+ * describes); and the new session's cookie is set on the
  * response. The caller must already have proved the person holds the inbox
  * (an invitation link used once) and must pass the address it was sent to,
  * never one from the request.

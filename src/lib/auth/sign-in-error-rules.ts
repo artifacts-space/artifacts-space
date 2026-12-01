@@ -1,3 +1,4 @@
+import { unverifiedGithubEmail } from "@/lib/auth/github-sign-in-rules";
 import { nonAuthoritativeGoogleEmail, unverifiedGoogleEmail } from "@/lib/auth/google-sign-in-rules";
 import { passwordAccountNotLinkable } from "@/lib/auth/password-sign-in-rules";
 
@@ -18,6 +19,8 @@ const refusedAddress = "We could not sign you in with that account. Use an email
 const messages: ReadonlyMap<string, string> = new Map([
   [unverifiedGoogleEmail.error, refusedAddress],
   [nonAuthoritativeGoogleEmail.error, refusedAddress],
+  // Only when no account has the address: a sentence of its own would say so.
+  [unverifiedGithubEmail.error, refusedAddress],
   ["account_not_linked", refusedAddress],
   [passwordAccountNotLinkable.error, refusedAddress],
 ]);
