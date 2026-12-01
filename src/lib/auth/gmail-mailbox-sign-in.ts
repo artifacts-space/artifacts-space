@@ -24,8 +24,9 @@ export type MailboxAccountFinder = (email: string) => Promise<MailboxAccount[]>;
  * order mailboxSpelling relies on: the account with exactly this address
  * first, then confirmed ones, oldest first within each. So the cap never
  * hides the exact account (which keeps its own address) or a confirmed one
- * behind unconfirmed ones. An inbox that already has two confirmed accounts
- * (made before this rule) always reaches the older one.
+ * behind unconfirmed ones. On an inbox that already has two confirmed
+ * accounts (made before this rule), each exact address reaches its own
+ * account and every other spelling reaches the older one.
  */
 export async function accountsAtMailbox(email: string): Promise<MailboxAccount[]> {
   return getDb()

@@ -41,9 +41,11 @@ rules apply here too. Read this before you change sign-in (GitHub, Google, passw
     did not verify borrows nothing, and no other domain is loosened. The
     per-address sign-in link limits count per inbox (`magicLinkChecks`).
     GitHub sign-in does not do this yet. Accounts made before the rule
-    are not merged: an inbox with two confirmed accounts always reaches
-    the older one (`accountsAtMailbox` sorts confirmed first, then
-    oldest), and the other is reached only by its exact address. Find
+    are not merged. An address an account holds exactly always reaches
+    that account, confirmed or not; any other spelling of an inbox with
+    two confirmed accounts reaches the older one (`accountsAtMailbox`
+    orders the exact address first, then confirmed accounts, then
+    oldest). Find
     them with `select mailbox_key, count(*) from "user" group by 1 having
     count(*) > 1`. The rule lives twice, `mailboxKey` and the SQL
     function `mailbox_key` behind the stored columns: changing it means

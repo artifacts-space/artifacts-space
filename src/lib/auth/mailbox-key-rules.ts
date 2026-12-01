@@ -68,12 +68,15 @@ export interface MailboxAccount {
  * the exact address first, then confirmed ones, oldest first within each,
  * so the first confirmed one is the oldest. Keep that order: the lookup is
  * capped, and it is what keeps the exact and the confirmed accounts in the
- * list. An unconfirmed account is never chosen: nobody has proved they own
- * its inbox.
+ * list. An unconfirmed account is never chosen for another spelling:
+ * nobody has proved they own its inbox. Its own exact address still keeps
+ * it, even when a confirmed spelling exists.
  */
 export function mailboxSpelling(email: string, accounts: readonly MailboxAccount[]): string | null {
   if (!isGmailAddress(email)) return null;
   const lowered = email.toLowerCase();
+  // Load-bearing, not covered by the order: an account at exactly this address keeps it,
+  // even unconfirmed beside a confirmed spelling (the link it gets proves the inbox).
   if (accounts.some((account) => account.email.toLowerCase() === lowered)) return null;
   const confirmed = accounts.find((account) => account.emailVerified && sameMailbox(account.email, email));
   return confirmed ? confirmed.email : null;
