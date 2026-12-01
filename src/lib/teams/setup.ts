@@ -124,16 +124,18 @@ export type ChangeUsernameResult = { ok: true; username: string } | { ok: false;
 
 /**
  * Sets the user's username and their personal team's slug together, in one
- * statement, and marks the username as chosen.
+ * statement, and marks the username as chosen. With `name` (already
+ * normalized, see personNameSchema) the same statement also sets the user's
+ * name, so the first step never leaves a username without a name.
  */
-export async function changeUsername(userId: string, username: string): Promise<ChangeUsernameResult> {
+export async function changeUsername(userId: string, username: string, name?: string): Promise<ChangeUsernameResult> {
   const problem = validateHandle(username);
   if (problem) return { ok: false, error: problem };
   if (!(await isHandleAvailable(username, userId))) return { ok: false, error: "That name is taken. Try another one." };
   try {
     await getDb().execute(sql`
       with updated as (
-        update ${user} set username = ${username}, username_confirmed = true, updated_at = now()
+        update ${user} set username = ${username}, username_confirmed = true, name = coalesce(${name ?? null}::text, name), updated_at = now()
         where id = ${userId} returning id
       )
       update ${team} set slug = ${username}

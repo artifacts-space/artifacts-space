@@ -10,27 +10,43 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cleanHandleInput, validateHandle } from "@/lib/handles";
+import { PERSON_NAME_MAX_LENGTH, personNameSchema } from "@/lib/person-name-rules";
 
-/** One step on first visit: keep the suggested username or pick another. */
-export function UsernameOnboarding({ suggestion }: { suggestion: string }) {
+/**
+ * One step on first visit: your name, and a username to keep or change.
+ * `nameSuggestion` is the name the sign-in provider gave (Google, GitHub),
+ * or "" for an emailed link, which carries none; we never guess one from the
+ * address, because a wrong guess saved with one press of Continue stays.
+ */
+export function UsernameOnboarding({ suggestion, nameSuggestion }: { suggestion: string; nameSuggestion: string }) {
   const router = useRouter();
+  const [name, setName] = useState(nameSuggestion);
   const [username, setUsername] = useState(suggestion);
   const [error, setError] = useState("");
+  const [errorField, setErrorField] = useState<"name" | "username">("username");
   const [pending, setPending] = useState(false);
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    const parsedName = personNameSchema.safeParse(name);
+    if (!parsedName.success) {
+      setErrorField("name");
+      setError(parsedName.error.issues[0]?.message ?? "Enter your name.");
+      return;
+    }
     const cleaned = cleanHandleInput(username);
     const problem = validateHandle(cleaned);
     if (problem) {
+      setErrorField("username");
       setError(problem);
       return;
     }
     setPending(true);
     setError("");
     try {
-      const result = await chooseUsernameAction(cleaned);
+      const result = await chooseUsernameAction(cleaned, parsedName.data);
       if (!result.success) {
+        setErrorField("username");
         setError(result.error);
         return;
       }
@@ -47,9 +63,23 @@ export function UsernameOnboarding({ suggestion }: { suggestion: string }) {
       <div className="w-full max-w-[360px]">
         <h1 className="text-2xl font-medium tracking-[-0.015em]">Choose your username</h1>
         <p className="mt-2 text-md leading-6 text-muted-foreground">
-          People and agents use it to find you in teams. It is also the name of your personal team. You choose it once.
+          Teammates see your name. People and agents use your username to find you in teams. It is also the name of your personal team. You choose it once.
         </p>
         <form onSubmit={(event) => void submit(event)} noValidate className="mt-8 space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="name">Your name</Label>
+            <Input
+              id="name"
+              name="name"
+              autoComplete="name"
+              autoFocus={nameSuggestion === ""}
+              maxLength={PERSON_NAME_MAX_LENGTH * 2}
+              value={name}
+              onChange={(event) => { setName(event.target.value); setError(""); }}
+              aria-invalid={error && errorField === "name" ? true : undefined}
+              className="h-10"
+            />
+          </div>
           <div className="space-y-2">
             <Label htmlFor="username">Username</Label>
             <Input
@@ -60,7 +90,7 @@ export function UsernameOnboarding({ suggestion }: { suggestion: string }) {
               spellCheck={false}
               value={username}
               onChange={(event) => { setUsername(event.target.value); setError(""); }}
-              aria-invalid={error ? true : undefined}
+              aria-invalid={error && errorField === "username" ? true : undefined}
               aria-describedby="username-help"
               className="h-10 font-mono"
             />

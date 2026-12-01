@@ -3,6 +3,7 @@ import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { team, teamInvitation, teamMember, user } from "@/db/schema";
 import { mailboxKey } from "@/lib/auth/mailbox-key-rules";
+import { personLabelSql } from "@/lib/person-label-sql";
 
 import { parseTeamRole, type TeamRole } from "./roles";
 
@@ -33,7 +34,7 @@ export async function getInvitationRecord(id: string): Promise<InvitationRecord 
       teamName: team.name,
       teamSlug: team.slug,
       inviterId: user.id,
-      inviterName: user.name,
+      inviterName: personLabelSql(user, "A team member"),
     })
     .from(teamInvitation)
     .innerJoin(team, eq(team.id, teamInvitation.teamId))

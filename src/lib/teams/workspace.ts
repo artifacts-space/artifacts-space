@@ -16,14 +16,14 @@ interface SessionUser {
 }
 
 /**
- * Username fields that are current. The session cookie cache can hold them
- * for up to 5 minutes, so a person who just chose a username would see the
+ * Username and name fields that are current. The session cookie cache can hold
+ * them for up to 5 minutes, so a person who just chose a username would see the
  * onboarding again; until the session says confirmed, read the database.
  */
 async function currentUsername(sessionUser: SessionUser) {
-  if (sessionUser.usernameConfirmed === true && sessionUser.username) return { username: sessionUser.username, usernameConfirmed: true };
-  const [row] = await getDb().select({ username: user.username, usernameConfirmed: user.usernameConfirmed }).from(user).where(eq(user.id, sessionUser.id)).limit(1);
-  return { username: row?.username ?? sessionUser.username ?? null, usernameConfirmed: row?.usernameConfirmed === true };
+  if (sessionUser.usernameConfirmed === true && sessionUser.username) return { username: sessionUser.username, usernameConfirmed: true, name: sessionUser.name };
+  const [row] = await getDb().select({ username: user.username, usernameConfirmed: user.usernameConfirmed, name: user.name }).from(user).where(eq(user.id, sessionUser.id)).limit(1);
+  return { username: row?.username ?? sessionUser.username ?? null, usernameConfirmed: row?.usernameConfirmed === true, name: row?.name ?? sessionUser.name };
 }
 
 /**
@@ -42,6 +42,8 @@ export const loadWorkspaceViewer = cache(async (sessionUser: SessionUser) => {
   }
   return {
     username,
+    /** The name from the database while the session may still hold the one from before the first step. */
+    name: current.name,
     usernameConfirmed: current.usernameConfirmed,
     teams,
   };

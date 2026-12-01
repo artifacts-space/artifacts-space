@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { account, team, teamInvitation, user } from "@/db/schema";
 import { mailboxKey } from "@/lib/auth/mailbox-key-rules";
 import { credentialProviderId } from "@/lib/auth/password-sign-in-rules";
+import { personLabelSql } from "@/lib/person-label-sql";
 
 import type { InvitationRecord } from "./invitation-queries";
 import { parseTeamRole } from "./roles";
@@ -50,7 +51,7 @@ export async function findInvitationByLink(invitationId: string, tokenHash: stri
       teamName: team.name,
       teamSlug: team.slug,
       inviterId: user.id,
-      inviterName: user.name,
+      inviterName: personLabelSql(user, "A team member"),
     })
     .from(teamInvitation)
     .innerJoin(team, eq(team.id, teamInvitation.teamId))

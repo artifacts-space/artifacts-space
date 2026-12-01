@@ -2,8 +2,8 @@ import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "./support/test";
 
 import { expectNoAxeViolations } from "./support/a11y";
-import { accountFor, accountsAtInbox, closeInviteDb, createGmailTestUser, deleteGmailTestUsers, invitationLinkFacts, newestInvitationId, resetInvitationLinkLimit, resetInviterLimits, sessionCount, storedTeamRole } from "./support/invite-db";
-import { cleanUp, createTestTeam, createTestUser, deleteReviewerAccounts, deleteTestTeams, localDatabaseEnabled, localDatabaseSkipReason, readyDevUser, testUserEmail } from "./support/local-db";
+import { accountFor, accountsAtInbox, closeInviteDb, createGmailTestUser, createUnnamedTestUser, deleteGmailTestUsers, invitationLinkFacts, newestInvitationId, resetInvitationLinkLimit, resetInviterLimits, sessionCount, storedName, storedTeamRole } from "./support/invite-db";
+import { addTestMember, cleanUp, createTestTeam, createTestUser, deleteReviewerAccounts, deleteTestTeams, localDatabaseEnabled, localDatabaseSkipReason, readyDevUser, testUserEmail } from "./support/local-db";
 
 /**
  * The link in a team invitation email, end to end against a local throwaway
@@ -111,13 +111,23 @@ test("should create the account, confirm it, and join from one press on the emai
 
   await invited.page.getByRole("button", { name: "Join team" }).click();
   await invited.page.waitForURL(new RegExp(`/app\\?team=${team.slug}$`));
-  // A new account takes the usual first step, then lands in the team's workspace with its welcome card.
+  // A new account takes the usual first step. An emailed link brings no name, so the field starts empty and must be filled.
   await expect(invited.page.getByRole("heading", { name: "Choose your username" })).toBeVisible();
+  const nameField = invited.page.getByLabel("Your name");
+  await expect(nameField, "no name is guessed from the address").toHaveValue("");
+  await expectNoAxeViolations(invited.page.locator("main"));
   await invited.page.getByRole("button", { name: "Continue" }).click();
+  await expect(invited.page.locator("main").getByRole("alert")).toHaveText("Enter your name.");
+  await expect(nameField).toHaveAttribute("aria-invalid", "true");
+  expect(await storedName((await accountFor(email))?.id ?? ""), "nothing is saved without a name").toBe("");
+  await nameField.fill("  Pat   Example ");
+  await invited.page.getByRole("button", { name: "Continue" }).click();
+  // Then it lands in the team's workspace with its welcome card.
   await expect(invited.page.locator("[data-slot=team-welcome]").getByRole("heading", { name: `Welcome to ${teamName}` })).toBeVisible();
 
   const account = await accountFor(email);
   expect(account, "the account was made the normal way").toMatchObject({ emailVerified: true, hasPersonalTeam: true });
+  expect(await storedName(account?.id ?? ""), "the name is saved trimmed, with its spaces collapsed").toBe("Pat Example");
   expect(await storedTeamRole(team.id, account?.id ?? "")).toBe("member");
   expect(await invitationLinkFacts(invitationId)).toEqual({ status: "accepted", hasLink: true, linkUsed: true });
 
@@ -191,6 +201,7 @@ test("should ask someone signed in as another address to choose, and switch only
   await visitor.goto(firstLink);
   await visitor.getByRole("button", { name: "Join team" }).click();
   await visitor.waitForURL(new RegExp(`/app\\?team=${other.slug}$`));
+  await visitor.getByLabel("Your name").fill("First Person");
   await visitor.getByRole("button", { name: "Continue" }).click();
   await expect(visitor.locator("[data-slot=team-welcome]")).toBeVisible();
 
@@ -207,6 +218,7 @@ test("should ask someone signed in as another address to choose, and switch only
   await visitor.goto(secondLink);
   await visitor.getByRole("button", { name: "Switch account and join" }).click();
   await visitor.waitForURL(new RegExp(`/app\\?team=${team.slug}$`));
+  await visitor.getByLabel("Your name").fill("Second Person");
   await visitor.getByRole("button", { name: "Continue" }).click();
   await expect(visitor.locator("[data-slot=team-welcome]").getByRole("heading", { name: `Welcome to ${teamName}` })).toBeVisible();
 
@@ -238,4 +250,32 @@ test("should join the existing account when the invitation went to another Gmail
   expect(await accountsAtInbox(spelling), "one account for the inbox").toEqual([{ id: kim.id, email: kim.email }]);
   expect(await storedTeamRole(team.id, kim.id)).toBe("member");
   await invited.context.close();
+});
+
+test("should show the name a new member chose, and an older member with no name by their handle, never as Unnamed", async ({ page, browser, baseURL }) => {
+  const { team } = await devTeam(page);
+  const email = newAddress("named", team.id);
+  await invite(page, team.slug, email);
+  const invited = await freshBrowser(browser, baseURL);
+  await invited.page.goto(await emailedLink(page, email));
+  await invited.page.getByRole("button", { name: "Join team" }).click();
+  await invited.page.waitForURL(new RegExp(`/app\\?team=${team.slug}$`));
+  await invited.page.getByLabel("Your name").fill("Robin Example");
+  await invited.page.getByRole("button", { name: "Continue" }).click();
+  await expect(invited.page.locator("[data-slot=team-welcome]")).toBeVisible();
+  await invited.context.close();
+
+  // An account made before the first step asked for a name: no name, a chosen handle.
+  const unnamed = await createUnnamedTestUser("member");
+  seeded.createdEmails.push(unnamed.email);
+  await addTestMember(team.id, unnamed.id, "member");
+
+  await page.goto(`/teams/${team.slug}`);
+  const named = page.locator('[data-member-row="person"]', { hasText: email });
+  await expect(named).toContainText("Robin Example");
+  const older = page.locator('[data-member-row="person"]', { hasText: unnamed.email });
+  await expect(older, "the handle stands in for the missing name").toContainText(`@${unnamed.handle}`);
+  expect((await older.innerText()).split(`@${unnamed.handle}`), "the handle is shown once").toHaveLength(2);
+  await expect(page.getByText(/\bUnnamed\b/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: `Actions for @${unnamed.handle}` })).toBeVisible();
 });

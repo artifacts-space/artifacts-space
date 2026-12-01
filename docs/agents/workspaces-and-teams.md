@@ -320,3 +320,25 @@ text to the connection's owner. The byline is what the client claims, not a
 verified attribution: any client can name itself "Claude Code", and the
 byline's tooltip says so. Readers see the harness name and icon, never
 OAuth client ids or raw client names.
+
+## People's names
+
+Every person has a name, asked for on the new-account step beside the
+username ("Your name", `UsernameOnboarding`, saved with the username in one
+statement by `changeUsername`; rules in `src/lib/person-name-rules.ts`: NFC,
+no control characters, spaces collapsed, 1 to 80 characters, checked with
+zod in the form and again in `chooseUsernameAction`). A Google or GitHub
+profile name is prefilled; an emailed sign-in link brings none, and the field
+starts empty. Never guess it from the address: one press of Continue would
+save the guess. A name is untrusted text wherever it is shown.
+
+Accounts made before 1 Dec 2026 by an emailed link have an empty name, and the
+column stays "" for them. Nothing shows "Unnamed". One rule labels a person:
+their name, else "@handle", else the start of their address only where the
+reader already sees the address (the Members list, the person's own menu)
+(`personLabel`; `personLabelSql` for queries that return a label: inviter,
+agent owner, who set a theme, who changed a role). Add a new place that
+names a person to one of those, never a new `name || "…"`. MCP gives the
+same: the handle always, the `name` only when there is one (`toMcpActor`,
+`teams_list`), and a query label for an agent's owner, so a caller reads what
+the web shows.
