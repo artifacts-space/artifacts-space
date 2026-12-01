@@ -64,8 +64,12 @@ export interface MailboxAccount {
  * `email` is a Gmail address that no account has exactly, but an account
  * with a confirmed address reaches the same inbox under another spelling,
  * sign in to that account rather than create a second one. `accounts` are
- * the accounts with the same mailbox key, oldest first. An unconfirmed
- * account is never chosen: nobody has proved they own its inbox.
+ * the accounts with the same mailbox key, as accountsAtMailbox orders them:
+ * the exact address first, then confirmed ones, oldest first within each,
+ * so the first confirmed one is the oldest. Keep that order: the lookup is
+ * capped, and it is what keeps the exact and the confirmed accounts in the
+ * list. An unconfirmed account is never chosen: nobody has proved they own
+ * its inbox.
  */
 export function mailboxSpelling(email: string, accounts: readonly MailboxAccount[]): string | null {
   if (!isGmailAddress(email)) return null;

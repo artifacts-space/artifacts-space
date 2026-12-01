@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { mailboxKeyCases } from "./mailbox-key-cases";
-import { mailboxKey } from "./mailbox-key-rules";
+import { mailboxKey, mailboxSpelling } from "./mailbox-key-rules";
 
 /*
  * Gmail spellings of one inbox against a real Postgres: the SQL function and
@@ -154,14 +154,18 @@ describe.runIf(Boolean(databaseUrl))("mailbox keys with a database", async () =>
     expect(await accountsAtMailbox(company.replace("a.b.", "ab."))).toEqual([]);
   });
 
-  it("should put the confirmed account first even behind more older unconfirmed spellings than the cap", async () => {
+  it("should keep the exact and the confirmed accounts in the capped lookup behind more older spellings than the cap", async () => {
     const lee = `lee.${tag}`;
     const older = Array.from({ length: 11 }, (_, index) => ({ id: id(`lee-${String(index)}`), name: "Lee", email: `${lee}+${String(index)}@gmail.com`, createdAt: at(-20 + index) }));
     const confirmed = { id: id("lee-confirmed"), name: "Lee", email: `${lee}@gmail.com`, emailVerified: true, createdAt: at(-1) };
     await getDb().insert(user).values([...older, confirmed]);
     const found = await accountsAtMailbox(`${lee.replaceAll(".", "")}@googlemail.com`);
+    const exact = `${lee}+10@gmail.com`;
+    const foundExact = await accountsAtMailbox(exact);
     await getDb().delete(user).where(inArray(user.id, [...older.map((row) => row.id), confirmed.id]));
     expect(found[0]).toEqual({ email: confirmed.email, emailVerified: true });
     expect(found).toHaveLength(10);
+    expect(foundExact[0], "the exact address comes first, past the cap").toEqual({ email: exact, emailVerified: false });
+    expect(mailboxSpelling(exact, foundExact), "an address an account holds is never rewritten").toBeNull();
   });
 });
