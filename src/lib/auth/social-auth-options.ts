@@ -1,8 +1,9 @@
 import type { Account, BetterAuthOptions, BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { github } from "better-auth/social-providers";
 
 import { githubIdentityProblem } from "@/lib/auth/github-sign-in-rules";
-import { googleMailboxProfile, type MailboxAccountFinder } from "@/lib/auth/gmail-mailbox-sign-in";
+import { githubMailboxUserInfo, googleMailboxProfile, type MailboxAccountFinder } from "@/lib/auth/gmail-mailbox-sign-in";
 import { googleCredentials, googleIdentityProblem, isRealCredential, type GoogleSignInEnv } from "@/lib/auth/google-sign-in-rules";
 import { assertNoPasswordWrite, passwordAccountLinkProblem } from "@/lib/auth/password-sign-in-options";
 import { forbiddenSocialField, socialStartPaths } from "@/lib/auth/social-request-rules";
@@ -24,18 +25,21 @@ export function socialAuthEnv(): SocialAuthEnv {
   };
 }
 
-function githubProvider(env: SocialAuthEnv) {
+function githubProvider(env: SocialAuthEnv, findMailboxAccounts: MailboxAccountFinder | undefined) {
   const { GITHUB_CLIENT_ID: clientId, GITHUB_CLIENT_SECRET: clientSecret } = env;
   // Blank values and replace-with-… placeholders count as unset, as for Google.
   if (!isRealCredential(clientId) || !isRealCredential(clientSecret)) return {};
-  return {
-    github: {
-      clientId: clientId.trim(),
-      clientSecret: clientSecret.trim(),
-      // The GitHub login is the preferred username. The create hook checks it.
-      mapProfileToUser: (profile: { login: string }) => ({ username: profile.login }),
-    },
+  const options = {
+    clientId: clientId.trim(),
+    clientSecret: clientSecret.trim(),
+    // The GitHub login is the preferred username. The create hook checks it.
+    mapProfileToUser: (profile: { login: string }) => ({ username: profile.login }),
   };
+  if (!findMailboxAccounts) return { github: options };
+  // Another Gmail spelling of a confirmed account's inbox, verified by GitHub, signs in to that account (gmail-mailbox-sign-in.ts).
+  const betterAuthGithub = github(options);
+  const readUser = (token: Parameters<typeof betterAuthGithub.getUserInfo>[0]) => betterAuthGithub.getUserInfo(token);
+  return { github: { ...options, getUserInfo: githubMailboxUserInfo(readUser, findMailboxAccounts) } };
 }
 
 function googleProvider(env: SocialAuthEnv, findMailboxAccounts: MailboxAccountFinder | undefined) {
@@ -60,11 +64,12 @@ function googleProvider(env: SocialAuthEnv, findMailboxAccounts: MailboxAccountF
 
 /**
  * Better Auth's `socialProviders`: GitHub and Google, each only when it is
- * configured. With `findMailboxAccounts`, a Google sign-in at another Gmail
- * spelling of a confirmed account's inbox signs in to that account.
+ * configured. With `findMailboxAccounts`, a GitHub or Google sign-in at
+ * another Gmail spelling of a confirmed account's inbox, verified by the
+ * provider, signs in to that account.
  */
 export function socialProviders(env: SocialAuthEnv, findMailboxAccounts?: MailboxAccountFinder) {
-  return { ...githubProvider(env), ...googleProvider(env, findMailboxAccounts) };
+  return { ...githubProvider(env, findMailboxAccounts), ...googleProvider(env, findMailboxAccounts) };
 }
 
 /**

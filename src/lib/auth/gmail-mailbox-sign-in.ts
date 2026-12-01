@@ -11,8 +11,9 @@ import { isGmailAddress, mailboxKey, mailboxSpelling, type MailboxAccount } from
  * looks a person up by their exact address, apart from letter case, so a
  * sign-in as `kimsmith@gmail.com` would make a second, empty account next to
  * a confirmed `kim.smith@gmail.com`. These hooks hand Better Auth the
- * existing confirmed account's spelling first, and Better Auth then signs
- * in to it with every check it already makes. Only a confirmed account is
+ * existing confirmed account's spelling first (a sign-in link request,
+ * Google's profile, GitHub's user info), and Better Auth then signs in to it
+ * with every check it already makes. Only a confirmed account is
  * ever chosen, and only for gmail.com and googlemail.com addresses; it wins
  * over an unconfirmed account at the exact address (mailboxSpelling).
  */
@@ -99,5 +100,38 @@ export function googleMailboxProfile(find: MailboxAccountFinder = accountsAtMail
     if (!profile.email || profile.email_verified !== true) return {};
     const spelling = await signInSpelling(profile.email, find);
     return spelling ? { email: spelling } : {};
+  };
+}
+
+/** A provider's answer to `getUserInfo`, as far as the inbox rule reads it. */
+interface ProviderUserInfo {
+  user: { email?: string | null | undefined; emailVerified?: boolean | undefined };
+}
+
+/**
+ * GitHub's `getUserInfo`, wrapped: a GitHub sign-in whose Gmail address
+ * GitHub reports verified, which no confirmed account has exactly while a
+ * confirmed account has another spelling of the same inbox, signs in with
+ * that account's spelling. Better Auth then finds the account and links
+ * GitHub to it under its usual rules (social-auth-options.ts).
+ *
+ * It wraps `getUserInfo` rather than using `mapProfileToUser`, as Google
+ * does, because GitHub's verified flag is not in the profile that mapping
+ * is given: Better Auth reads it from GitHub's `/user/emails` inside
+ * `getUserInfo` and puts it on the returned user as `emailVerified`. So the
+ * wrapped call is Better Auth's own GitHub provider, unchanged, and only
+ * its answer is read. An unverified address borrows nothing and looks
+ * nothing up; any other address is left as GitHub sent it.
+ */
+export function githubMailboxUserInfo<Token, Info extends ProviderUserInfo>(
+  getUserInfo: (token: Token) => Promise<Info | null>,
+  find: MailboxAccountFinder = accountsAtMailbox,
+): (token: Token) => Promise<Info | null> {
+  return async (token) => {
+    const info = await getUserInfo(token);
+    const email = info?.user.email;
+    if (!info || !email || info.user.emailVerified !== true) return info;
+    const spelling = await signInSpelling(email, find);
+    return spelling ? { ...info, user: { ...info.user, email: spelling } } : info;
   };
 }

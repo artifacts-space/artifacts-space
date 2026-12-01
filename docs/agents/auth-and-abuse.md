@@ -89,16 +89,21 @@ rules apply here too. Read this before you change sign-in (GitHub, Google, passw
     looks people up by exact address, apart from case, so
     `src/lib/auth/gmail-mailbox-sign-in.ts` hands it the existing
     account's spelling first: Google's `mapProfileToUser`
-    (`googleMailboxProfile`) and a before hook on the sign-in link request
+    (`googleMailboxProfile`), GitHub's `getUserInfo`
+    (`githubMailboxUserInfo`, which wraps Better Auth's own GitHub
+    provider: GitHub's verified flag comes from `/user/emails` inside
+    `getUserInfo` and is not in the profile `mapProfileToUser` is given),
+    and a before hook on the sign-in link request
     (`gmailMailboxSignIn`, so the link goes to the account's spelling of
     the same inbox) do it when the address is at `gmail.com` or
     `googlemail.com`, no confirmed account has it exactly, and an account
     whose address is confirmed reaches the same inbox (`mailboxSpelling`,
     `mailbox_key` column). Better Auth's linking rules above then apply
     unchanged. An unconfirmed account is never chosen, an address Google
-    did not verify borrows nothing, and no other domain is loosened. The
-    per-address sign-in link limits count per inbox (`magicLinkChecks`).
-    GitHub sign-in does not do this yet. Accounts made before the rule
+    or GitHub did not verify borrows nothing (and looks nothing up), and no
+    other domain is loosened. The per-address sign-in link limits count per
+    inbox (`magicLinkChecks`). `github-mailbox-sign-in.test.ts` runs the
+    GitHub case through the callback. Accounts made before the rule
     are not merged. A confirmed account at the exact address keeps it; an
     unconfirmed one there (before GitHub sign-in refused unverified
     addresses, one could make it) gives way to a confirmed account at the same Gmail inbox,

@@ -124,7 +124,8 @@ export function signedIdToken(claims: GoogleClaims) {
 /** Who the providers say signed in. */
 export interface Identity {
   google?: GoogleClaims;
-  github?: { id: number; verified: boolean };
+  /** `email` defaults to the shared test address. */
+  github?: { id: number; verified: boolean; email?: string };
 }
 
 /** Answers the providers' endpoints for one identity, and fails the test on any other request. */
@@ -136,8 +137,8 @@ export function stubProviders(identity: Identity) {
     },
     "https://www.googleapis.com/oauth2/v3/certs": () => ({ keys: [{ ...googleKey.publicKey.export({ format: "jwk" }), kid: googleKeyId, alg: "RS256", use: "sig" }] }),
     "https://github.com/login/oauth/access_token": () => ({ access_token: "github-access", token_type: "bearer", scope: "read:user,user:email" }),
-    "https://api.github.com/user": () => ({ id: identity.github?.id, login: "sam", name: "Sam", email, avatar_url: null }),
-    "https://api.github.com/user/emails": () => [{ email, primary: true, verified: identity.github?.verified ?? false }],
+    "https://api.github.com/user": () => ({ id: identity.github?.id, login: "sam", name: "Sam", email: identity.github?.email ?? email, avatar_url: null }),
+    "https://api.github.com/user/emails": () => [{ email: identity.github?.email ?? email, primary: true, verified: identity.github?.verified ?? false }],
   };
   vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
     const url = (input instanceof Request ? input.url : String(input)).split("?")[0] ?? "";
