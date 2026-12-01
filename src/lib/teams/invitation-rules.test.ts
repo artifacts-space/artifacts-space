@@ -14,6 +14,18 @@ describe("invitationPageState", () => {
     expect(invitationPageState(invite(), ann, now)).toBe("open");
   });
 
+  it("should offer to join when the viewer's address is another Gmail spelling of the invited inbox", () => {
+    for (const spelling of ["kimsmith@gmail.com", "kim.smith+work@gmail.com", "kimsmith@googlemail.com"]) {
+      expect(invitationPageState(invite({ email: "kim.smith@gmail.com" }), { ...ann, email: spelling }, now), spelling).toBe("open");
+    }
+  });
+
+  it("should say the invitation went elsewhere when only dots or a + tag match at any other domain, or the Gmail inbox differs", () => {
+    for (const [invited, viewer] of [["a.b@company.com", "ab@company.com"], ["a.b@company.com", "a.b+x@company.com"], ["kim.smith@gmail.com", "kim.smyth@gmail.com"]] as const) {
+      expect(invitationPageState(invite({ email: invited }), { ...ann, email: viewer }, now), viewer).toBe("other-email");
+    }
+  });
+
   it("should say the invitation went elsewhere, and never show the team, when another account opens it", () => {
     for (const status of ["pending", "accepted", "canceled", "rejected"]) {
       const state = invitationPageState(invite({ status }), bob, now);

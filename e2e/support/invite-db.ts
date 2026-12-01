@@ -108,6 +108,83 @@ export async function useUpTeamInvitations(teamId: string): Promise<void> {
   );
 }
 
+/** An invitation's status and whether its emailed link holds a secret and was used. */
+export async function invitationLinkFacts(id: string): Promise<{ status: string; hasLink: boolean; linkUsed: boolean }> {
+  const result = await db().query<{ status: string; has_link: boolean; link_used: boolean }>(
+    `select status, link_token_hash is not null as has_link, link_used_at is not null as link_used from team_invitation where id = $1`,
+    [id],
+  );
+  const row = result.rows[0];
+  if (!row) throw new Error("No such invitation.");
+  return { status: row.status, hasLink: row.has_link, linkUsed: row.link_used };
+}
+
+/** The newest invitation to an address in a team, in any state. */
+export async function newestInvitationId(teamId: string, email: string): Promise<string> {
+  const result = await db().query<{ id: string }>(`select id from team_invitation where team_id = $1 and lower(email) = lower($2) order by created_at desc limit 1`, [teamId, email]);
+  const id = result.rows[0]?.id;
+  if (!id) throw new Error("No invitation to that address.");
+  return id;
+}
+
+/** The account with this address: its id, whether the address is confirmed, and whether it has its personal team. Null when there is none. */
+export async function accountFor(email: string): Promise<{ id: string; emailVerified: boolean; hasPersonalTeam: boolean } | null> {
+  const result = await db().query<{ id: string; email_verified: boolean; personal: boolean }>(
+    `select u.id, u.email_verified, exists (select 1 from team t join team_member m on m.team_id = t.id where t.personal and m.user_id = u.id) as personal
+     from "user" u where lower(u.email) = lower($1)`,
+    [email],
+  );
+  const row = result.rows[0];
+  return row ? { id: row.id, emailVerified: row.email_verified, hasPersonalTeam: row.personal } : null;
+}
+
+/** How many sessions an account has. */
+export async function sessionCount(userId: string): Promise<number> {
+  const result = await db().query<{ n: string }>(`select count(*) as n from session where user_id = $1`, [userId]);
+  return Number(result.rows[0]?.n ?? 0);
+}
+
+/**
+ * Clears the invitation-link limits for every network and invitation.
+ * Locally every request comes from one "unknown" network, so the whole run
+ * would share one 15-minute allowance; each test starts with a fresh one.
+ */
+export async function resetInvitationLinkLimit(): Promise<void> {
+  await db().query(`delete from rate_limit_bucket where key like 'invitationLinkByNetwork:%' or key like 'invitationLinkByInvitation:%'`);
+}
+
+/** Clears one inviter's invitation limits (teamInviteByUserHour and teamInviteByUserDay), so a local run of many invitations is not refused at 20 an hour. */
+export async function resetInviterLimits(userId: string): Promise<void> {
+  await db().query(`delete from rate_limit_bucket where key = any($1)`, [[`teamInviteByUserHour:${userId}`, `teamInviteByUserDay:${userId}`]]);
+}
+
+/**
+ * A confirmed account at a Gmail address, for the checks that Gmail spellings
+ * of one inbox reach one account: Gmail rules apply only to gmail.com, so
+ * these rows cannot use @example.com. The address starts with `e2e.` and
+ * deleteGmailTestUsers removes it, with its personal team.
+ */
+export async function createGmailTestUser(): Promise<{ id: string; email: string; local: string }> {
+  const id = randomUUID();
+  const local = `e2e.kim.${id.slice(0, 8)}`;
+  const email = `${local}@gmail.com`;
+  await db().query(`insert into "user" (id, name, email, email_verified) values ($1, 'Gmail e2e', $2, true)`, [id, email]);
+  return { id, email, local };
+}
+
+/** Deletes Gmail test accounts made by createGmailTestUser (and their personal teams), by id; only `e2e.` Gmail addresses. */
+export async function deleteGmailTestUsers(ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await db().query(`delete from team where personal and created_by = any($1)`, [ids]);
+  await db().query(`delete from "user" where id = any($1) and email like 'e2e.%@gmail.com'`, [ids]);
+}
+
+/** Every account whose address reaches this inbox (its mailbox key). */
+export async function accountsAtInbox(email: string): Promise<{ id: string; email: string }[]> {
+  const result = await db().query<{ id: string; email: string }>(`select id, email from "user" where mailbox_key = mailbox_key($1) order by created_at`, [email]);
+  return result.rows;
+}
+
 /** Closes this file's pool. */
 export async function closeInviteDb(): Promise<void> {
   await pool?.end();

@@ -60,7 +60,13 @@ vi.mock("@/lib/teams/queries", () => ({
   getInvitationTeamId: mocks.invitationTeamId,
 }));
 vi.mock("@/lib/teams/role-store", () => ({ changeMemberRole: mocks.changeMemberRole }));
-vi.mock("@/lib/teams/invitation-queries", () => ({ openInvitationRole: mocks.openInvitationRole, isEmailInTeam: mocks.isEmailInTeam, deleteUnsentInvitation: mocks.deleteUnsentInvitation, recordInvitationDelivery: mocks.recordInvitationDelivery }));
+vi.mock("@/lib/teams/invitation-queries", () => ({
+  // The open invitation, at the role the test sets, sent to the address the inviter typed.
+  openInvitation: async (teamId: string, email: string) => {
+    const role = (await mocks.openInvitationRole(teamId, email)) as string | null;
+    return role === null ? null : { role, email };
+  },
+  isEmailInTeam: mocks.isEmailInTeam, deleteUnsentInvitation: mocks.deleteUnsentInvitation, recordInvitationDelivery: mocks.recordInvitationDelivery }));
 vi.mock("@/lib/teams/invitation-limits", () => ({ assertCanInvite: mocks.assertCanInvite }));
 vi.mock("@/lib/teams/guards", () => ({ assertCanInviteAs: mocks.assertCanInviteAs }));
 

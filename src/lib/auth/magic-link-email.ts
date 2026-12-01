@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { isAgentEmail } from "@/lib/agents/identity";
+import { keepCaughtSignInLink } from "@/lib/auth/sign-in-link-capture";
 import { html, renderEmail } from "@/lib/email/layout";
 import { refuseUndeliverableAddress } from "@/lib/email/undeliverable-refusal";
 import { isSendirConfigured, sendEmail } from "@/lib/sendir";
@@ -54,6 +55,8 @@ function idempotencyKey(token: string) {
 export async function sendMagicLinkEmail({ email, url, token }: MagicLinkEmail) {
   // Agents never sign in, and their addresses cannot receive mail. Answer as usual so nothing is revealed.
   if (isAgentEmail(email)) return;
+  // A link the server asked for itself (an invitation link's sign-in) is followed at once and never emailed.
+  if (keepCaughtSignInLink(url)) return;
   if (!isSendirConfigured()) {
     if (process.env.NODE_ENV === "production") throw new Error("Sendir is not configured, so sign-in links cannot be sent.");
     devOutbox.set(email.toLowerCase(), url);

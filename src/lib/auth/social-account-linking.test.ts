@@ -76,14 +76,57 @@ describe("social sign-in account linking", () => {
     expect(tables.user).toHaveLength(1);
   });
 
-  it("should not join an account when only Gmail's ignored dots differ", async () => {
+  it("should land a Gmail sign-in in the confirmed account at the same inbox when only Gmail's ignored dots, + tag, or domain differ, and create none", async () => {
+    for (const [sub, spelling] of [["g-dots", "first.last@gmail.com"], ["g-tag", "firstlast+work@gmail.com"], ["g-googlemail", "first.last@googlemail.com"]] as const) {
+      tables = emptyTables();
+      auth = createTestAuth(tables);
+      const userId = existingUser(tables, { verified: true, address: "firstlast@gmail.com" });
+      stubProviders({ google: { sub, email: spelling, email_verified: true } });
+
+      const location = await signInWith(auth, "google");
+
+      expect(location, spelling).toBe(`${origin}${invitationPath}`);
+      expect(tables.user.map((row) => row.email), spelling).toEqual(["firstlast@gmail.com"]);
+      expect(googleAccounts(), spelling).toEqual([expect.objectContaining({ userId, accountId: sub })]);
+      expect(tables.session.map((row) => row.userId), spelling).toEqual([userId]);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("should land a Gmail sign-in in the confirmed account at the same inbox when an unconfirmed account has the exact address", async () => {
     const userId = existingUser(tables, { verified: true, address: "firstlast@gmail.com" });
+    const now = new Date();
+    tables.user.push({ id: "planted", email: "first.last@gmail.com", emailVerified: false, name: "Not Sam", image: null, createdAt: now, updatedAt: now });
+    stubProviders({ google: { sub: "g-exact", email: "first.last@gmail.com", email_verified: true } });
+
+    await signInWith(auth, "google");
+
+    expect(googleAccounts()).toEqual([expect.objectContaining({ userId, accountId: "g-exact" })]);
+    expect(tables.session.map((row) => row.userId)).toEqual([userId]);
+    expect(tables.user.find((row) => row.id === "planted")).toMatchObject({ emailVerified: false });
+  });
+
+  it("should never join an unconfirmed account at the same Gmail inbox under another spelling", async () => {
+    const userId = existingUser(tables, { verified: false, address: "firstlast@gmail.com" });
     stubProviders({ google: { sub: "g-dots", email: "first.last@gmail.com", email_verified: true } });
 
     await signInWith(auth, "google");
 
     expect(googleAccounts().map((row) => row.userId)).not.toContain(userId);
-    expect(tables.user.map((row) => row.email).sort()).toEqual(["first.last@gmail.com", "firstlast@gmail.com"]);
+    expect(tables.session.map((row) => row.userId)).not.toContain(userId);
+    expect(tables.user.find((row) => row.id === userId)).toMatchObject({ email: "firstlast@gmail.com", emailVerified: false });
+  });
+
+  it("should never join an account at another domain when only dots or a + tag differ", async () => {
+    const userId = existingUser(tables, { verified: true, address: "first.last@example.com" });
+    for (const [sub, spelling] of [["g-a", "firstlast@example.com"], ["g-b", "first.last+x@example.com"]] as const) {
+      stubProviders({ google: { sub, email: spelling, email_verified: true, hd: "example.com" } });
+      await signInWith(auth, "google");
+      vi.restoreAllMocks();
+    }
+
+    expect(googleAccounts().map((row) => row.userId)).not.toContain(userId);
+    expect(tables.session.map((row) => row.userId)).not.toContain(userId);
   });
 
   it("should never link an unverified Google email to an existing account", async () => {

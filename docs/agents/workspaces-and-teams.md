@@ -130,11 +130,95 @@ none; `departure.db.test.ts` runs the preview, the move, and the hand-over.
 ## Invitations
 
 A person joins a team only through an invitation to their address, and
-only with Join on an invitation (`acceptInvitationAction` in
-`src/app/invitations/actions.ts`, which checks the invitation is addressed
-to the signed-in account and lets Better Auth check the address is
-confirmed). Every surface that offers Join or Decline uses those actions
-through `InvitationButtons`; never add a second way to accept.
+only with Join on an invitation. There are exactly two ways to press it,
+and both end in Better Auth's own `acceptInvitation`, which checks the
+invitation is open, addressed to the account, and that the account's
+address is confirmed:
+
+- Signed in: `acceptInvitationAction` in `src/app/invitations/actions.ts`,
+  through `InvitationButtons`, on every surface that offers Join or Decline.
+- From the email's link: `joinWithInvitationLinkAction` in
+  `src/app/invitations/link-actions.ts` (below), which signs the person in
+  first when needed.
+
+Never add a third.
+
+- **One click from the email** (the owner, 30 Nov 2026: "invite to team
+  abstracts everything like sign up and email confirmation"). The email's
+  link carries a one-use secret in its fragment (`#key=…`,
+  `invitation-link-rules.ts`); only its SHA-256 is stored, on the
+  invitation (`team_invitation.link_token_hash`). Holding the link proves
+  the inbox, as an emailed sign-in link does, so one press of Join signs
+  in as the invited address (creating the account through Better Auth's
+  own emailed-link sign-in, run in the same call and never emailed:
+  `src/lib/auth/invitation-sign-in.ts`), confirms it, and joins. The rules,
+  each held by a test:
+  - A GET changes nothing. The fragment never reaches the server, the
+    page only reads what the link opens (`previewInvitationLinkAction`),
+    and only the Join press, a server action, uses it up. Mail scanners
+    that fetch or even render the link leave it working. Once the page
+    has read the secret, it takes it out of the address bar and the
+    history entry and keeps it for that tab only (sessionStorage by
+    invitation, `invitation-link-tab-store.ts`), so a reload in the same
+    tab still works; a browser that refuses storage keeps it in the
+    address. A join forgets it.
+  - The secret opens one invitation and its address: every read and the
+    use name the invitation id and the hash together, and the address
+    signed in is read from the invitation, never from the request.
+  - It works once (`consumeInvitationLink`, one conditional update), only
+    while the invitation is open and unexpired (7 days), and each email
+    replaces the one before: a resend makes the earlier link stop working.
+    A failed send keeps the earlier link. A press that used the link but
+    did not join (no session, or Better Auth refused the accept) gives it
+    back (`releaseInvitationLink`), only while the invitation is open and
+    the link unchanged. An account that the link signed in to and that is
+    already in the team joins nothing new: it lands in the team and the
+    link stays used.
+  - Signed in as another inbox, or to an unconfirmed account at another
+    spelling of the invited inbox (the link would sign in to the invited
+    address's own account), nothing changes until the person chooses
+    "Switch account and join"; a confirmed account at another Gmail
+    spelling joins as itself, and the invited address itself, confirmed
+    or not, joins with one press. In a switch, the browser stops the
+    earlier account's notifications only once the server says it went
+    through; the other session ends only once the new
+    one exists, so a sign-in that makes no session leaves the person as
+    they were. The invitation never joins the account that was signed in,
+    and a session for any inbox but the invited one is ended at once (its
+    cookie already replaced the old one, so that browser ends signed out;
+    no spelling reaches that branch today).
+  - An address that signs in with a password, or an agent's, gets no
+    sign-in from the link (as with emailed sign-in links); the person
+    signs in and joins as before.
+  - The inviter never holds the secret: "Copy invitation link" on the
+    Members list copies the page without it, which asks the person to sign
+    in.
+  - Link checks and presses count against `invitationLinkByNetwork`
+    (high, for a company behind one address), and those whose secret
+    opened the invitation against `invitationLinkByInvitation` too, so a
+    leaked link is capped from any network and wrong secrets never use up
+    the real link's tries.
+- **One Gmail inbox is one person** (the owner, 30 Nov 2026). Gmail ignores
+  dots and anything after `+` before the @, and `googlemail.com` is
+  `gmail.com`, so `mailboxKey` (`src/lib/auth/mailbox-key-rules.ts`) merges
+  those spellings for those two domains only. Every other address matches
+  exactly, apart from letter case: at a company `a.b@` and `ab@` can be
+  two people. Every place an invitation is matched to a person uses it,
+  through the generated `mailbox_key` column on `user` and
+  `team_invitation` (the SQL function `mailbox_key`, held equal to the
+  TypeScript one by `src/lib/auth/mailbox-key.db.test.ts`): the invitation
+  page, the notice, accept and decline, the link, "already in this team",
+  and the open invitation a re-invite resends (sent to the address it
+  first went to) or replaces (one open invitation per inbox). Better
+  Auth's accept and decline compare addresses apart from case only, so
+  before either, `addressInvitationTo` writes the account's own spelling
+  on the invitation, only when both reach the same inbox and the
+  account's address is confirmed (read from its row, not the session);
+  for every other domain that can change only letter case. An
+  unconfirmed account never changes it: the emailed link signs in as the
+  stored address, so it would move the invited person's sign-in into an
+  account nobody proved. Never compare invitation
+  addresses with `lower()` again.
 
 - **Waiting invitations show where people land** (30 Nov 2026: an invited
   person signed in and saw only Personal). Someone who signs in directly,
@@ -151,7 +235,7 @@ through `InvitationButtons`; never add a second way to accept.
 - **Only the confirmed owner of the address sees the team.** What the
   notice may show is `inviteeNotice` in `invitation-rules.ts`, read through
   `listInvitationsForViewer` (`src/lib/teams/queries.ts`): open, unexpired
-  invitations to the account's own address, any letter case, less teams the
+  invitations to the account's own inbox (`mailboxKey`), less teams the
   person is already in. An account whose address is not confirmed learns
   only that a team invited that address and how to confirm it, never the
   team, inviter, or role, as on the invitation page (`showsTeam`).
@@ -164,16 +248,14 @@ through `InvitationButtons`; never add a second way to accept.
   saved (see auth-and-abuse.md); any other failed send is saved and marked
   (`recordInvitationDelivery`), and the invite dialog and the toast say so
   (`sentInvitationNote`). A resend that goes out clears the mark.
-- Addresses match exactly, apart from letter case. Gmail's dots and `+`
-  tags are other addresses here: someone invited as `kim.lee@gmail.com`
-  who signs in as `kimlee@gmail.com` is not shown the invitation. The
-  inviter sends a new one to the address the person signs in with.
 - **Agents read the same invitations** (MCP `invitations_list`,
   `src/lib/mcp/invitation-tools.ts`): the notice for the caller's own
   address (`listInvitationsForViewer`, so an unconfirmed address gets only
   its own address, never the team), and the Members list's invitations for
   each team where the caller `managesInvitations` (`member-row-rules.ts`,
-  which the team page uses too), with `can` from `invitationRowActions`.
+  which the team page uses too), with `can` from `invitationRowActions`. Both match the caller to an
+  invitation by `mailbox_key`, as the web does, so MCP and the web list
+  the same invitations for every Gmail spelling.
   An address appears only in that Members list; never a token, an
   invitation's id, or its link. It is read only: joining, declining,
   sending, and cancelling over MCP wait for the owner's decision.
@@ -182,7 +264,11 @@ through `InvitationButtons`; never add a second way to accept.
 - `e2e/invitation-notice.spec.ts` checks the notice and the Members row on
   the fixtures (`/dev/workspace?invited=open|verify`, `/dev/team`), with
   axe; `e2e/invite-flow-db.spec.ts` joins, declines, and checks the
-  unconfirmed case against a database.
+  unconfirmed case against a database; `e2e/invitation-link-db.spec.ts`
+  follows the emailed link (from `/api/dev/invitation-link?email=`, which
+  `next dev` serves while Sendir is not set up) for a new account, an
+  existing one, a resent link, a signed-in other account, and a Gmail
+  spelling of an existing account's inbox.
 
 ## Projects in the sidebar
 

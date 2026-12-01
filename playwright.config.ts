@@ -29,6 +29,14 @@ const googleSignInOff = { GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "" };
 const openAiChallengeOff = { OPENAI_APPS_CHALLENGE_TOKEN: "" };
 
 /**
+ * Both e2e servers run with Sendir not set up, so keys in the shell or
+ * `.env.local` never send a real email to a test address (sign-in links,
+ * invitations, notifications): the dev server prints each email to its log
+ * instead, and keeps invitation links for /api/dev/invitation-link.
+ */
+const emailOff = { SENDIR_API_KEY: "", SENDIR_IDENTITY_ID: "" };
+
+/**
  * The production checks run with no reachable database, as in CI. Better Auth
  * still needs a site URL, a secret, and a database URL to start, so it can
  * reject a forged session cookie (signed-in-redirect.prod.spec.ts). Nothing
@@ -45,6 +53,7 @@ const productionTestEnv = {
   DATABASE_URL: isLocalDatabaseUrl(process.env.DATABASE_URL) ? process.env.DATABASE_URL : "postgres://e2e@127.0.0.1:9/none",
   ...googleSignInOff,
   ...openAiChallengeOff,
+  ...emailOff,
 };
 
 export default defineConfig({
@@ -83,7 +92,7 @@ export default defineConfig({
       timeout: 120_000,
       // Both database URLs are always set, so next dev never fills them from .env.local:
       // empty for the fixture pages, or the local test database with E2E_LOCAL_DB=1.
-      // Google sign-in and the OpenAI domain-check token are pinned off too.
+      // Google sign-in, the OpenAI domain-check token, and sending email are pinned off too.
       // A secret of its own unless the shell has one, so the page files fixture can make a token with no .env.local (CI has none).
       // The site's origin is this server's own, whatever the shell or .env.local says: dev sign-in follows a link built
       // from it, and with PLAYWRIGHT_PORT set the default (port 3000) sent the browser to another project's server.
@@ -91,6 +100,7 @@ export default defineConfig({
         ...e2eDevServerDatabaseEnv(process.env),
         ...googleSignInOff,
         ...openAiChallengeOff,
+        ...emailOff,
         BETTER_AUTH_URL: `http://localhost:${String(port)}`,
         BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET ?? productionTestEnv.BETTER_AUTH_SECRET,
       },

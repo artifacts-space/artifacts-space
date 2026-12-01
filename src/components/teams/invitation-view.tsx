@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { PixelAvatar } from "@/components/pixel-avatar";
 import { Button } from "@/components/ui/button";
+import type { InvitationLinkState } from "@/lib/teams/invitation-link-rules";
 import { teamWorkspacePath, type InvitationPageState } from "@/lib/teams/invitation-rules";
 import { roleLabel, type TeamRole } from "@/lib/teams/roles";
 
@@ -25,19 +26,19 @@ export interface InvitationViewProps {
   team: InvitationTeamView | null;
 }
 
-const invitationPath = (id: string) => `/invitations/${encodeURIComponent(id)}`;
+export const invitationPath = (id: string) => `/invitations/${encodeURIComponent(id)}`;
 
-const teamsLink = <Link href="/teams" className="text-sm underline underline-offset-4">Go to your teams</Link>;
+export const teamsLink = <Link href="/teams" className="text-sm underline underline-offset-4">Go to your teams</Link>;
 
-function Heading({ children }: { children: React.ReactNode }) {
+export function Heading({ children }: { children: React.ReactNode }) {
   return <h1 className="text-2xl font-medium tracking-[-0.015em]">{children}</h1>;
 }
 
-function Body({ children }: { children: React.ReactNode }) {
+export function Body({ children }: { children: React.ReactNode }) {
   return <p className="mt-2 mb-8 text-md leading-6 text-muted-foreground">{children}</p>;
 }
 
-function Inviter({ team }: { team: InvitationTeamView }) {
+export function Inviter({ team }: { team: InvitationTeamView }) {
   return <><PixelAvatar seed={team.inviterId} size={20} className="mr-1.5 -mt-0.5" />{team.inviterName}</>;
 }
 
@@ -54,7 +55,7 @@ function OpenInvitation({ invitationId, team }: { invitationId: string; team: In
 }
 
 /** Sentences for the invitation states that end the flow. Without team details they still say what happened and what to do. */
-function closedCopy(state: InvitationPageState, team: InvitationTeamView | null): { title: string; body: React.ReactNode } | null {
+export function closedCopy(state: InvitationPageState | InvitationLinkState, team: InvitationTeamView | null): { title: string; body: React.ReactNode } | null {
   const who = team ? <Inviter team={team} /> : "the person who invited you";
   const teamName = team ? team.teamName : "the team";
   switch (state) {
@@ -63,7 +64,7 @@ function closedCopy(state: InvitationPageState, team: InvitationTeamView | null)
     case "used":
       return { title: "This invitation was already used", body: <>Each invitation joins {teamName} once. If you left the team, ask {who} for a new one.</> };
     case "canceled":
-      return { title: "This invitation was canceled", body: <>Ask {who} for a new one if you still want to join {teamName}.</> };
+      return { title: "This invitation was canceled", body: <>If you got a newer invitation email, use the link in that one. If not, ask {who} for a new one if you still want to join {teamName}.</> };
     case "declined":
       return { title: "You declined this invitation", body: <>Ask {who} for a new one if you change your mind about {teamName}.</> };
     default:
@@ -71,7 +72,7 @@ function closedCopy(state: InvitationPageState, team: InvitationTeamView | null)
   }
 }
 
-function MemberState({ team }: { team: InvitationTeamView }) {
+export function MemberState({ team }: { team: InvitationTeamView }) {
   return (
     <>
       <Heading>You are already in {team.teamName}</Heading>

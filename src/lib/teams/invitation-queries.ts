@@ -2,6 +2,7 @@ import { and, desc, eq, gt, sql } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { team, teamInvitation, teamMember, user } from "@/db/schema";
+import { mailboxKey } from "@/lib/auth/mailbox-key-rules";
 
 import { parseTeamRole, type TeamRole } from "./roles";
 
@@ -42,13 +43,13 @@ export async function getInvitationRecord(id: string): Promise<InvitationRecord 
   return row ? { ...row, role: parseTeamRole(row.role) } : null;
 }
 
-/** Whether someone with this email address is already in a team, whatever the letter case. */
+/** Whether someone whose address reaches the same inbox is already in a team (mailbox-key-rules.ts: letter case, and Gmail spellings). */
 export async function isEmailInTeam(teamId: string, email: string): Promise<boolean> {
   const [row] = await getDb()
     .select({ id: teamMember.id })
     .from(teamMember)
     .innerJoin(user, eq(user.id, teamMember.userId))
-    .where(and(eq(teamMember.teamId, teamId), sql`lower(${user.email}) = ${email.toLowerCase()}`))
+    .where(and(eq(teamMember.teamId, teamId), eq(user.mailboxKey, mailboxKey(email))))
     .limit(1);
   return row !== undefined;
 }
@@ -64,27 +65,69 @@ export async function isInTeam(userId: string, teamId: string): Promise<boolean>
 }
 
 /**
- * The role of the open (pending, unexpired) invitation to `email` in a team,
- * or null when none is open: the same invitation Better Auth would resend.
+ * The open (pending, unexpired) invitation to the inbox `email` reaches in a
+ * team (mailbox-key-rules.ts), with its role and the address as it was sent,
+ * or null when none is open. A resend goes to that stored address, so Better
+ * Auth (which matches addresses apart from case only) finds and resends the
+ * same invitation even when the inviter typed another Gmail spelling.
  */
-export async function openInvitationRole(teamId: string, email: string): Promise<string | null> {
+export async function openInvitation(teamId: string, email: string): Promise<{ role: string; email: string } | null> {
   const [row] = await getDb()
-    .select({ role: teamInvitation.role })
+    .select({ role: teamInvitation.role, email: teamInvitation.email })
     .from(teamInvitation)
     .where(and(
       eq(teamInvitation.teamId, teamId),
-      sql`lower(${teamInvitation.email}) = ${email.toLowerCase()}`,
+      eq(teamInvitation.mailboxKey, mailboxKey(email)),
       eq(teamInvitation.status, "pending"),
       gt(teamInvitation.expiresAt, new Date()),
     ))
     .orderBy(desc(teamInvitation.createdAt))
     .limit(1);
-  return row ? (row.role ?? "member") : null;
+  return row ? { role: row.role ?? "member", email: row.email } : null;
 }
 
 /**
- * Cancels every open invitation to the same address in the same team that
- * was created before `invitationId`, so one address has one working link.
+ * Before Better Auth accepts or declines an open invitation for an account,
+ * writes the account's own spelling of the address on it, only when both
+ * reach the same inbox (mailbox-key-rules.ts) and the account's address is
+ * confirmed. Better Auth's accept and decline compare the two addresses
+ * apart from letter case and nothing else, so without this an account at
+ * `kimsmith@gmail.com` could never take an invitation sent to
+ * `kim.smith@gmail.com`. Every other check stays Better Auth's (open,
+ * unexpired, confirmed address, team not full). For any address but Gmail
+ * the key is the lowercased address, so this can only change letter case,
+ * which Better Auth ignores anyway.
+ *
+ * The address and whether it is confirmed are read from the account's row
+ * in the same statement, never from a session cookie (which keeps them for
+ * minutes) or the caller. An unconfirmed account never changes the address:
+ * the invitation link signs in as the address stored here, so an account
+ * nobody proved could otherwise move the invited person's sign-in into
+ * itself (an unverified GitHub address can make one).
+ */
+export async function addressInvitationTo(invitationId: string, userId: string): Promise<void> {
+  await getDb().execute(sql`
+    update team_invitation as invited
+    set email = account.email
+    from "user" as account
+    where account.id = ${userId}
+      and account.email_verified
+      and invited.id = ${invitationId}
+      and invited.status = 'pending'
+      and invited.mailbox_key = account.mailbox_key
+      and lower(invited.email) <> lower(account.email)
+  `);
+}
+
+/** The role of the open invitation to the inbox `email` reaches in a team, or null when none is open. */
+export async function openInvitationRole(teamId: string, email: string): Promise<string | null> {
+  return (await openInvitation(teamId, email))?.role ?? null;
+}
+
+/**
+ * Cancels every open invitation to the same inbox (`mailbox_key`, so Gmail
+ * spellings of one inbox count as one) in the same team that was created
+ * before `invitationId`, so one inbox has one working link.
  * Only older rows: when two invitations race, the later one survives and
  * neither cancels the other's replacement. Runs after Better Auth creates an
  * invitation; its own cancel covers just one row from an unordered read.
@@ -96,7 +139,7 @@ export async function cancelOlderOpenInvitations(invitationId: string): Promise<
     from team_invitation as created
     where created.id = ${invitationId}
       and older.team_id = created.team_id
-      and lower(older.email) = lower(created.email)
+      and older.mailbox_key = created.mailbox_key
       and older.status = 'pending'
       and older.id <> created.id
       and (older.created_at, older.id) < (created.created_at, created.id)

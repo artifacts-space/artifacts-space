@@ -6,6 +6,8 @@ import { hashPassword } from "better-auth/crypto";
 import { magicLink } from "better-auth/plugins";
 import { expect, vi } from "vitest";
 
+import { gmailMailboxSignIn, type MailboxAccountFinder } from "./gmail-mailbox-sign-in";
+import { mailboxKey } from "./mailbox-key-rules";
 import { passwordSignInGuard, skipLinksForPasswordAccounts } from "./password-sign-in-options";
 import { credentialProviderId, emailAndPasswordOptions, passwordPathsDisabledOverHttp } from "./password-sign-in-rules";
 import { accountHooks, accountLinking, socialProviders, socialSignInGuard, validateUserInfo } from "./social-auth-options";
@@ -48,19 +50,41 @@ export function emptyTables(): Tables {
 /** Every magic link the test instances "emailed", newest last. */
 export const sentLinks: string[] = [];
 
-/** Better Auth with the same social and password options as src/lib/auth/server.ts. */
+/** The accounts at an address's inbox, in accountsAtMailbox's order (confirmed, then the exact address, then oldest), read from the memory tables. */
+export function memoryMailboxFinder(tables: Tables): MailboxAccountFinder {
+  const rank = (row: Tables["user"][number], address: string) => [row.emailVerified ? 0 : 1, row.email.toLowerCase() === address.toLowerCase() ? 0 : 1, Number(row.createdAt)];
+  const before = (a: number[], b: number[]) => a.findIndex((value, index) => value !== b[index]);
+  return (address) => Promise.resolve(
+    tables.user
+      .filter((row) => mailboxKey(row.email) === mailboxKey(address))
+      .sort((a, b) => {
+        const [left, right] = [rank(a, address), rank(b, address)];
+        const at = before(left, right);
+        return at === -1 ? 0 : (left[at] ?? 0) - (right[at] ?? 0);
+      })
+      .slice(0, 10)
+      .map((row) => ({ email: row.email, emailVerified: row.emailVerified })),
+  );
+}
+
+/** Better Auth with the same social, password, and Gmail inbox options as src/lib/auth/server.ts. */
 export function createTestAuth(tables: Tables) {
   return betterAuth({
     baseURL: origin,
     secret: "social-linking-test-secret-0123456789abcdef",
     database: memoryAdapter(tables),
     emailAndPassword: emailAndPasswordOptions,
-    socialProviders: socialProviders(env),
+    socialProviders: socialProviders(env, memoryMailboxFinder(tables)),
     account: { accountLinking },
     user: { validateUserInfo },
     databaseHooks: { account: accountHooks },
     disabledPaths: passwordPathsDisabledOverHttp,
-    plugins: [magicLink({ sendMagicLink: skipLinksForPasswordAccounts(({ url }: { email: string; url: string }) => { sentLinks.push(url); return Promise.resolve(); }) }), socialSignInGuard(), passwordSignInGuard()],
+    plugins: [
+      magicLink({ sendMagicLink: skipLinksForPasswordAccounts(({ url }: { email: string; url: string }) => { sentLinks.push(url); return Promise.resolve(); }) }),
+      gmailMailboxSignIn(memoryMailboxFinder(tables)),
+      socialSignInGuard(),
+      passwordSignInGuard(),
+    ],
     // Vitest runs count as tests, where Better Auth skips its callbackURL check unless told otherwise.
     advanced: { disableOriginCheck: false },
   });

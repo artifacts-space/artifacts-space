@@ -379,6 +379,27 @@
       "when": 1796075901901,
       "tag": "0053_invitation_email_failed",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796079238578,
+      "tag": "0054_invitation_link_token",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796080645513,
+      "tag": "0055_mailbox_key_function",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796080675252,
+      "tag": "0056_mailbox_key",
+      "breakpoints": true
     }
   ]
 }

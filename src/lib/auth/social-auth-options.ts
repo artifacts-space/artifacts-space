@@ -1,6 +1,7 @@
 import type { Account, BetterAuthOptions, BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 
+import { googleMailboxProfile, type MailboxAccountFinder } from "@/lib/auth/gmail-mailbox-sign-in";
 import { googleCredentials, googleIdentityProblem, isRealCredential, type GoogleSignInEnv } from "@/lib/auth/google-sign-in-rules";
 import { assertNoPasswordWrite, passwordAccountLinkProblem } from "@/lib/auth/password-sign-in-options";
 import { forbiddenSocialField, socialStartPaths } from "@/lib/auth/social-request-rules";
@@ -36,7 +37,7 @@ function githubProvider(env: SocialAuthEnv) {
   };
 }
 
-function googleProvider(env: SocialAuthEnv) {
+function googleProvider(env: SocialAuthEnv, findMailboxAccounts: MailboxAccountFinder | undefined) {
   const credentials = googleCredentials(env);
   if (!credentials) return {};
   // No username comes from Google; the create hook suggests one from the email address.
@@ -50,13 +51,19 @@ function googleProvider(env: SocialAuthEnv) {
       // Sign-in goes through Google's own pages only. A bare ID token posted
       // to /sign-in/social or /link-social would skip the browser flow.
       disableIdTokenSignIn: true,
+      // Another Gmail spelling of a confirmed account's inbox signs in to that account (gmail-mailbox-sign-in.ts).
+      ...(findMailboxAccounts ? { mapProfileToUser: googleMailboxProfile(findMailboxAccounts) } : {}),
     },
   };
 }
 
-/** Better Auth's `socialProviders`: GitHub and Google, each only when it is configured. */
-export function socialProviders(env: SocialAuthEnv) {
-  return { ...githubProvider(env), ...googleProvider(env) };
+/**
+ * Better Auth's `socialProviders`: GitHub and Google, each only when it is
+ * configured. With `findMailboxAccounts`, a Google sign-in at another Gmail
+ * spelling of a confirmed account's inbox signs in to that account.
+ */
+export function socialProviders(env: SocialAuthEnv, findMailboxAccounts?: MailboxAccountFinder) {
+  return { ...githubProvider(env), ...googleProvider(env, findMailboxAccounts) };
 }
 
 /**

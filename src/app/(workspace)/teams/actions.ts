@@ -14,7 +14,7 @@ import { assignRoleProblem, countOwners, inviteProblem, leaveProblem, removeMemb
 import { changeMemberRole } from "@/lib/teams/role-store";
 import { getInvitationTeamId, listTeamMemberActors, type TeamMemberActor, type TeamMembership } from "@/lib/teams/queries";
 import { assignableRoles, type AssignableRole, type TeamRole } from "@/lib/teams/roles";
-import { deleteUnsentInvitation, isEmailInTeam, openInvitationRole, recordInvitationDelivery } from "@/lib/teams/invitation-queries";
+import { deleteUnsentInvitation, isEmailInTeam, openInvitation, recordInvitationDelivery } from "@/lib/teams/invitation-queries";
 import { invitationRefusal, inviteMode, type SentInvitation } from "@/lib/teams/invitation-rules";
 import { assertCanInvite } from "@/lib/teams/invitation-limits";
 import { assertCanInviteAs } from "@/lib/teams/guards";
@@ -97,6 +97,18 @@ async function createAndSendInvitation(scope: { inviterId: string; teamId: strin
 }
 
 /**
+ * How an invitation relates to the open one for the same inbox, and the
+ * address Better Auth is given: a resend goes to the address the open
+ * invitation was sent to, which may be another Gmail spelling of the inbox
+ * (mailbox-key-rules.ts), so Better Auth finds and resends that invitation.
+ */
+async function inviteTarget(teamId: string, email: string, role: AssignableRole) {
+  const open = await openInvitation(teamId, email);
+  const mode = inviteMode(open?.role ?? null, role);
+  return { mode, sendTo: mode === "resend" && open ? open.email : email };
+}
+
+/**
  * Invites someone by email, to a role that does no more than the inviter's.
  * Never to a personal team. Inviting an address that already has an open
  * invitation sends it again (same link, fresh expiry), or replaces it when
@@ -118,13 +130,13 @@ export async function inviteMemberAction(teamId: string, input: z.input<typeof i
     const scope = { inviterId: checked.membership.userId, teamId: checked.membership.id };
     // Said before the limits are counted, so a mistyped teammate does not use up an invitation.
     if (await isEmailInTeam(scope.teamId, email)) return { success: false, error: invitationRefusal("USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION", email) ?? "That person is already in this team." };
-    const mode = inviteMode(await openInvitationRole(scope.teamId, email), role);
+    const { mode, sendTo } = await inviteTarget(scope.teamId, email, role);
     // Every check runs before Better Auth is called. Its replace path cancels the open invitation
     // before its hook runs, so a refusal there would leave the person with no working link.
     // Its resend path skips the hook entirely. The marker stops the hook counting the limits twice.
     await assertCanInviteAs(scope.inviterId, scope.teamId, role);
     await assertCanInvite(scope.inviterId, scope.teamId);
-    const delivered = await createAndSendInvitation(scope, { email, role, resend: mode === "resend" });
+    const delivered = await createAndSendInvitation(scope, { email: sendTo, role, resend: mode === "resend" });
     revalidatePath(`/teams/${checked.membership.slug}`);
     return { success: true, data: { email, resent: mode === "resend", delivered } };
   } catch (error) {
