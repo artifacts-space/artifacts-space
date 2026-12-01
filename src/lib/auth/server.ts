@@ -7,6 +7,7 @@ import { getDb } from "@/db";
 import * as oauthSchema from "@/db/oauth-schema";
 import * as schema from "@/db/schema";
 import { sessionHooks } from "@/lib/auth/agent-guards";
+import { confirmedAddressGuard } from "@/lib/auth/confirmed-address";
 import { accountsAtMailbox, gmailMailboxSignIn } from "@/lib/auth/gmail-mailbox-sign-in";
 import { magicLinkPluginOptions } from "@/lib/auth/magic-link-email";
 import { oauthPlugins } from "@/lib/auth/oauth-plugins";
@@ -73,6 +74,8 @@ function createAuth() {
       teamsPlugin(),
       socialSignInGuard(),
       passwordSignInGuard(),
+      // Only a confirmed account may approve an app or own one (confirmed-address-rules.ts).
+      confirmedAddressGuard(),
       ...oauthPlugins(),
       // Must stay last so server actions can set auth cookies.
       nextCookies(),

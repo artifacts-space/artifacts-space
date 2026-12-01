@@ -4,7 +4,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AuthShell } from "@/components/auth/auth-shell";
+import { ConfirmAddressNotice } from "@/components/auth/confirm-address-notice";
 import { ConsentForm } from "@/components/oauth/consent-form";
+import { addressStateOf } from "@/lib/auth/address-state-query";
+import { authorizationRetryPath, mayCreateAccess } from "@/lib/auth/confirmed-address-rules";
 import { getAuth } from "@/lib/auth/server";
 import { getConsentClient } from "@/lib/oauth/clients";
 import { identityNote, returnDestination } from "@/lib/oauth/consent-copy";
@@ -36,12 +39,25 @@ async function hasValidSignature(search: string) {
 
 /**
  * The OAuth consent page. The OAuth server sends people here with a signed
- * copy of the app's request; the form approves or denies it.
+ * copy of the app's request; the form approves or denies it. An account
+ * whose address is not confirmed is sent here unsigned
+ * (confirmedAddressGuard) and asked to confirm it: its link comes back to
+ * the same authorization, which then asks for approval as usual.
  */
 export default async function ConsentPage({ searchParams }: PageProps<"/oauth/consent">) {
   const search = searchFromParams(await searchParams);
   const session = await getSession();
   if (!session) redirect(oauthSignInPath(search));
+
+  if (!mayCreateAccess(await addressStateOf(session.user.id))) {
+    return (
+      <AuthShell>
+        <div className="w-full max-w-[420px]">
+          <ConfirmAddressNotice email={session.user.email} purpose="connect an app" returnTo={authorizationRetryPath(search)} />
+        </div>
+      </AuthShell>
+    );
+  }
 
   const query = new URLSearchParams(search);
   const clientId = query.get("client_id");

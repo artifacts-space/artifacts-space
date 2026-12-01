@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { agent, artifact, teamMember, user } from "@/db/schema";
 import { isTeamMember } from "@/lib/access";
+import { assertAddressConfirmed } from "@/lib/auth/confirmed-address";
 import { enforceRateLimit } from "@/lib/abuse/rate-limit";
 import { isUniqueViolation } from "@/lib/db-errors";
 import { cleanHandleInput, validateHandle } from "@/lib/handles";
@@ -72,6 +73,7 @@ async function insertAgentUser(id: string, handle: string, name: string) {
  * Returns the new agent's user id.
  */
 export async function createAgent(input: { actorId: string; teamId: string; handle: string; name: string }): Promise<{ userId: string; handle: string }> {
+  await assertAddressConfirmed(input.actorId);
   await requireManager(input.actorId, input.teamId);
   // Each agent gets its own rate limits, so adding agents is limited too.
   await enforceRateLimit("agentCreate", input.actorId);
@@ -123,6 +125,7 @@ export async function setAgentTeamMute(input: { actorId: string; agentId: string
  * page stops asking for one.
  */
 export async function createAgentToken(input: { actorId: string; agentId: string; name: string }) {
+  await assertAddressConfirmed(input.actorId);
   const { record } = await requireManagedAgent(input.actorId, input.agentId);
   await enforceRateLimit("tokenCreate", input.actorId);
   const created = await createApiToken(record.userId, input.name);

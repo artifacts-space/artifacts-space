@@ -32,40 +32,50 @@ rules apply here too. Read this before you change sign-in (GitHub, Google, passw
     ones, the owner's script too); accounts made before the rule remain,
     and agents' user rows are unconfirmed by design and never sign in.
     `github-sign-in.test.ts` runs it through the callback.
-  - Unproven access is revoked when an address is proved. An unconfirmed
-    account could make API tokens, agents and their tokens, OAuth grants
-    and apps, MCP connections, browser notifications, and team
-    invitations: none of those checks `email_verified` (only accepting an
-    invitation does, `requireEmailVerificationOnInvitation`). When such an
-    account's address becomes confirmed (an emailed sign-in link, an
-    invitation link, which signs in through one, or a linked provider that
-    now reports the address verified), Better Auth's emailed-link check
-    deletes social logins and sessions (`revokeUnprovenAccountAccess`), and
-    a Postgres trigger on `"user"` (`drizzle/0057_revoke_unproven_access.sql`)
-    revokes the rest in the same statement as the change: sessions, the
-    account's API tokens and those of agents it added, OAuth apps it
-    registered (with every grant through them), OAuth access and refresh
-    tokens and approvals, MCP connection records, push subscriptions,
-    pending invitations it sent (canceled), and OAuth authorization codes
-    for it in `verification`. No statement may raise on stored data: a
-    failure would undo the confirmation after Better Auth already deleted
-    the logins and sessions, so `verification` is searched as text, never
-    cast to JSON. The confirming sign-in makes its session
-    after the change, so that one is kept. It is a trigger, not a Better
-    Auth hook, because only Postgres sees the old and new value together
-    (Better Auth's before hook gets only the changed fields, its after hook
-    only the new row), and because over Neon's HTTP driver a hook could not
-    make its deletes one transaction with the change; no path, script, or
-    older code can confirm an address without it.
-    `src/lib/auth/unproven-access-rules.ts` is its source of truth: its test
-    fails when a column that points at a user is neither revoked nor kept
-    with a reason, and when the migration differs from the listed
-    statements; `unproven-access.db.test.ts` runs it against Postgres. A
-    new kind of credential or grant goes in that list and in a new
-    migration that replaces the function. People already in a team the
-    account created stay (removing them is the team owner's call). A
-    browser that holds a revoked session may keep the 5-minute session
-    cookie cache until it expires.
+  - Only an account whose address is confirmed creates access (the
+    owner, 1 Dec 2026: block, don't wipe). An unconfirmed account carries
+    no proof that its holder owns the inbox, so it cannot add a way in that
+    the inbox's real owner would later inherit. The decision is
+    `mayCreateAccess` in `src/lib/auth/confirmed-address-rules.ts`, read
+    from the database by one query (`addressStateOf` in
+    `address-state-query.ts`), never from the session cookie, which keeps
+    the user for 5 minutes. `assertAddressConfirmed`
+    (`confirmed-address.ts`) refuses with a 403 `EMAIL_NOT_CONFIRMED` whose
+    message says to confirm the address. It guards every creation path:
+    - API tokens: `createTokenAction` (Connections).
+    - Agents and agent tokens: `createAgent` and `createAgentToken` in
+      `src/lib/agents/service.ts`, for the person who adds them (an agent's
+      own user row is unconfirmed by design and never checked).
+    - Shared teams and team invitations: the teams plugin's
+      `beforeCreateOrganization` and `beforeCreateInvitation`, so the HTTP
+      route and the server actions alike. Personal teams are made at
+      sign-up and need no check; accepting an invitation already needs a
+      confirmed address (`requireEmailVerificationOnInvitation`).
+    - MCP apps: `confirmedAddressGuard`, a Better Auth plugin on the OAuth
+      server's grant routes (`oauthRouteNeedsConfirmedAddress`:
+      authorize, continue, consent, update-consent, create-client, and
+      register with a session). Authorize sends the browser to the consent
+      page unsigned, so no code is issued even from an earlier approval;
+      that page asks the person to confirm the address and comes back to
+      the same authorization (`authorizationRetryPath`). The others answer
+      403. Registration without a session owns nothing and passes.
+    Not gated, by decision: MCP connection records (they describe a
+    connection a credential already makes, and grant nothing) and browser
+    notifications (they deliver the account's own notices and act on
+    nothing). Nothing an unconfirmed account already holds is revoked or
+    disabled, and confirming an address deletes only what Better Auth's
+    emailed-link check does (`revokeUnprovenAccountAccess`: social logins
+    and sessions); `confirmed-address.db.test.ts` checks every other grant
+    stays. The refusal pages (Connections, a team page, Create a team, the
+    consent page) show `ConfirmAddressNotice`, whose button emails a
+    sign-in link to the account's own stored address
+    (`sendConfirmationLinkAction`), never one from the request, under the
+    sign-in form's per-network and per-inbox limits; following it confirms
+    the address and comes back. A Gmail address with a confirmed account
+    at another spelling of the inbox signs in to that account instead
+    (`gmailMailboxSignIn`), as any sign-in link does.
+    `e2e/confirm-address-db.spec.ts` runs the refusal and the retry for an
+    API token and an MCP app's approval.
   - Only the browser redirect flow signs in with Google
     (`disableIdTokenSignIn`). The server fixes the scopes (openid, email,
     profile): `socialSignInGuard` refuses `scopes` and `additionalParams` on

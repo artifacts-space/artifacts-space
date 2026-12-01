@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { Badge } from "@/components/ui/badge";
 import type { TeamAgentView } from "@/lib/agents/queries";
 import type { OpenReportView } from "@/lib/reports/service";
@@ -150,13 +152,15 @@ function tabPanels(data: TeamPageData, tabs: TeamTab[], approvals: number): TabP
  * themes. `selection` comes from the URL, already checked against what the
  * viewer may see.
  */
-export function TeamPageView({ data, selection }: { data: TeamPageData; selection: TeamTabSelection }) {
+/** `notice` sits under the header: why this account cannot add agents or invite people yet, when that is so. */
+export function TeamPageView({ data, selection, notice }: { data: TeamPageData; selection: TeamTabSelection; notice?: ReactNode }) {
   const access = teamTabAccess(data.team, data.reports.length);
   const views = artifactViewPanels(data, availableArtifactViews(access));
   const approvals = access.reviews ? data.requests.length + data.edits.length : 0;
   return (
     <main className="mx-auto w-full max-w-4xl space-y-6 p-4 py-8 sm:p-6 sm:py-10">
       <TeamHeader team={data.team} viewerId={data.viewerId} />
+      {notice}
       {data.team.personal || data.team.kind !== "person" ? null : <TeamRuleNote team={data.team} />}
       <TeamTabs tabs={tabPanels(data, availableTeamTabs(access), approvals)} views={views} initial={selection} />
     </main>

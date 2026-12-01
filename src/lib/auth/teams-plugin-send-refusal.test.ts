@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({ reserveBudgetedEmail: vi.fn<() => Promise<bool
 vi.mock("@/lib/teams/guards", async (importOriginal) => ({ ...(await importOriginal<object>()), assertCanInviteAs: vi.fn() }));
 vi.mock("@/lib/teams/invitation-limits", () => ({ assertCanInvite: vi.fn(), assertCanCreateTeam: vi.fn() }));
 vi.mock("@/lib/teams/invitation-queries", () => ({ cancelOlderOpenInvitations: vi.fn() }));
+vi.mock("@/lib/auth/address-state-query", () => ({ addressStateOf: () => Promise.resolve({ emailVerified: true }) }));
 vi.mock("@/lib/teams/invitation-link-queries", () => ({ storeInvitationLinkHash: vi.fn() }));
 vi.mock("@/lib/email/budget", () => ({ reserveBudgetedEmail: mocks.reserveBudgetedEmail }));
 

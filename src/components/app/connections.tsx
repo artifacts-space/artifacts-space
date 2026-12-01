@@ -2,7 +2,7 @@
 
 import { IconKey, IconLoader2, IconPlus, IconTrash } from "@tabler/icons-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import {
@@ -34,10 +34,13 @@ export function Connections({
   initialTokens,
   initialApps,
   origin,
+  notice,
 }: {
   initialTokens: ApiTokenDto[];
   initialApps: ConnectedApp[];
   origin: string;
+  /** Shown under the heading: why new tokens and apps cannot be added yet, when that is so. */
+  notice?: ReactNode;
 }) {
   const [tokens, setTokens] = useState(initialTokens);
   const [name, setName] = useState("");
@@ -91,6 +94,7 @@ export function Connections({
           One MCP endpoint for every client. Approve apps in the browser, or use a token where nobody can.
         </p>
       </div>
+      {notice ? <div className="mb-6">{notice}</div> : null}
 
       <div className="grid gap-6 lg:grid-cols-[1.25fr_0.75fr]">
         <section className="card-surface overflow-hidden">

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { enforceRateLimit } from "@/lib/abuse/rate-limit";
+import { assertAddressConfirmed } from "@/lib/auth/confirmed-address";
 import { actionErrorMessage } from "@/lib/action-errors";
 import { revokeConnectedApp } from "@/lib/oauth/clients";
 import { getSession } from "@/lib/session";
@@ -24,6 +25,7 @@ export async function createTokenAction(
 ): Promise<ActionResult<{ token: string; record: ApiTokenDto }>> {
   try {
     const userId = await requireUserId();
+    await assertAddressConfirmed(userId);
     await enforceRateLimit("tokenCreate", userId);
     const result = await createApiToken(userId, name);
     revalidatePath("/app/connections");

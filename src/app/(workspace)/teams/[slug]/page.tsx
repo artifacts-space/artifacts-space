@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
+import { ConfirmAddressNotice } from "@/components/auth/confirm-address-notice";
 import { TeamPageView, teamTabAccess, type TeamPageData } from "@/components/teams/team-page-view";
 import { listTeamAgents } from "@/lib/agents/queries";
+import { addressStateOf } from "@/lib/auth/address-state-query";
+import { mayCreateAccess } from "@/lib/auth/confirmed-address-rules";
 import { listOpenReports } from "@/lib/reports/service";
 import { getSession } from "@/lib/session";
 import { siteOrigin } from "@/lib/site-origin";
@@ -71,7 +74,9 @@ export default async function TeamPage({ params, searchParams }: PageProps<"/tea
   const access = await getTeamAccessForMember(session.user.id, slug);
   if (!access) notFound();
 
-  const data = await loadTeamPage(access, session.user.id);
+  const [data, address] = await Promise.all([loadTeamPage(access, session.user.id), addressStateOf(session.user.id)]);
   const selection = parseTeamTabs(query, teamTabAccess(access.membership, data.reports.length));
-  return <TeamPageView data={data} selection={selection} />;
+  // Only a confirmed address may add agents, their tokens, or invitations (confirmed-address-rules.ts).
+  const notice = access.membership.personal || mayCreateAccess(address) ? null : <ConfirmAddressNotice email={session.user.email} purpose="add agents and invite people" returnTo={`/teams/${slug}`} />;
+  return <TeamPageView data={data} selection={selection} notice={notice} />;
 }
