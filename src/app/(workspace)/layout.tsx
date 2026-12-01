@@ -14,7 +14,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   const session = await getSession();
   if (!session) redirect("/sign-in");
   const viewer = await loadWorkspaceViewer(session.user);
-  if (!viewer.usernameConfirmed) return <UsernameOnboarding suggestion={viewer.username} />;
+  if (!viewer.usernameConfirmed) return <UsernameOnboarding suggestion={viewer.username} nameSuggestion={viewer.name} />;
 
   const [unreadNotifications, skippedConfirmations] = await Promise.all([
     countUnreadNotifications(session.user.id).catch(() => 0),
@@ -24,7 +24,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   return (
     <ConfirmationsProvider initial={skippedConfirmations}>
       <div className="workspace-frame">
-        <AppHeader userId={session.user.id} name={session.user.name} email={session.user.email} username={viewer.username} unreadNotifications={unreadNotifications} />
+        <AppHeader userId={session.user.id} name={viewer.name} email={session.user.email} username={viewer.username} unreadNotifications={unreadNotifications} />
         {children}
       </div>
     </ConfirmationsProvider>

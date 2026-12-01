@@ -4,6 +4,7 @@ import { cache } from "react";
 
 import { getDb } from "@/db";
 import { agent, apiToken, artifact, teamMember, user } from "@/db/schema";
+import { personLabelSql } from "@/lib/person-label-sql";
 
 import { toActor, type Actor } from "./identity";
 
@@ -18,7 +19,7 @@ function actorRows(userIds: string[]) {
       username: user.username,
       agentTeamId: agent.teamId,
       ownerId: agent.ownerId,
-      ownerName: owner.name,
+      ownerName: personLabelSql(owner),
       mutedAt: agent.mutedAt,
       memberId: teamMember.id,
     })
@@ -127,7 +128,7 @@ async function deletedOnRemovalByAgent(teamId: string, agentIds: string[]) {
  */
 export async function listTeamAgents(teamId: string, withTokens: boolean): Promise<TeamAgentView[]> {
   const rows = await getDb()
-    .select({ userId: user.id, handle: user.username, name: user.name, ownerName: owner.name, ownerMemberId: ownerMember.id, mutedAt: agent.mutedAt, handedOverAt: agent.handedOverAt, createdAt: agent.createdAt })
+    .select({ userId: user.id, handle: user.username, name: user.name, ownerName: personLabelSql(owner), ownerMemberId: ownerMember.id, mutedAt: agent.mutedAt, handedOverAt: agent.handedOverAt, createdAt: agent.createdAt })
     .from(agent)
     .innerJoin(user, eq(user.id, agent.userId))
     .leftJoin(owner, eq(owner.id, agent.ownerId))

@@ -28,7 +28,7 @@ function toMcpMember(member: TeamHandle) {
   return {
     handle: member.handle,
     kind: member.kind,
-    name: untrusted(member.name),
+    ...(member.name ? { name: untrusted(member.name) } : {}),
     ...(member.roleKey ? { roleKey: member.roleKey } : {}),
     ...(member.customRoleName ? { customRoleName: untrusted(member.customRoleName) } : {}),
     ...(member.joinedAt ? { joinedAt: member.joinedAt } : {}),

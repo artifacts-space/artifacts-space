@@ -4,6 +4,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "@/db";
 import { teamRole, teamRoleAssignment } from "@/db/roles-schema";
 import { agent, teamMember, user } from "@/db/schema";
+import { personLabelSql } from "@/lib/person-label-sql";
 
 import { groupTeamHandles, MAX_TEAM_HANDLES, type TeamHandleRow, type TeamHandles } from "./handle-rules";
 
@@ -25,7 +26,7 @@ export function teamHandlesQuery(db: Pick<ReturnType<typeof getDb>, "select">, t
       handle: user.username,
       name: user.name,
       agentId: agent.userId,
-      ownerName: agentOwner.name,
+      ownerName: personLabelSql(agentOwner),
       mutedAt: agent.mutedAt,
       role: teamMember.role,
       customKey: assignedRole.key,

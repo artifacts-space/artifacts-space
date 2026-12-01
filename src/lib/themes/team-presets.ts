@@ -6,6 +6,7 @@ import { getDb } from "@/db";
 import { artifact, team, teamThemePreset, user } from "@/db/schema";
 import { isUniqueViolation } from "@/lib/db-errors";
 import { UserFacingError } from "@/lib/user-facing-error";
+import { personLabelSql } from "@/lib/person-label-sql";
 
 import { parseTheme, type Theme } from "./schema";
 import { recordDefaultRevision, recordPresetRevision, revisionOf } from "./team-theme-revisions";
@@ -70,7 +71,7 @@ export async function loadTeamThemeSettings(teamId: string): Promise<TeamThemeSe
   const [presets, [row]] = await Promise.all([
     listPresetsForTeams([teamId]),
     getDb()
-      .select({ defaultTheme: team.defaultTheme, setAt: team.defaultThemeSetAt, setBy: user.name })
+      .select({ defaultTheme: team.defaultTheme, setAt: team.defaultThemeSetAt, setBy: personLabelSql(user) })
       .from(team)
       .leftJoin(user, eq(user.id, team.defaultThemeSetBy))
       .where(eq(team.id, teamId))

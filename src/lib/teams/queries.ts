@@ -5,6 +5,7 @@ import { getDb } from "@/db";
 import { teamRole, teamRoleAssignment } from "@/db/roles-schema";
 import { agent, team, teamInvitation, teamMember, user } from "@/db/schema";
 import { mailboxKey } from "@/lib/auth/mailbox-key-rules";
+import { personLabelSql } from "@/lib/person-label-sql";
 
 import { effectiveRoleKey, loadTeamRoles, resolveActor, type TeamRoleView } from "./capabilities";
 import { builtInRoleNames, type ActorKind, type TeamActor, type TeamCapability } from "./capability-rules";
@@ -329,7 +330,7 @@ const inviteeColumns = {
   teamName: team.name,
   teamSlug: team.slug,
   inviterId: user.id,
-  inviterName: user.name,
+  inviterName: personLabelSql(user, "A team member"),
   role: teamInvitation.role,
   expiresAt: teamInvitation.expiresAt,
 };

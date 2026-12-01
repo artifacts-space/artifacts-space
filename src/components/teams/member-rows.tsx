@@ -9,6 +9,7 @@ import { PixelAvatar } from "@/components/pixel-avatar";
 import { useCopyToClipboard } from "@/components/use-copy-to-clipboard";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { personDetail, personLabel } from "@/lib/person-name-rules";
 import { removalConfirmKind, removalDescription, type RemovalFacts } from "@/lib/teams/departure-rules";
 import { invitationRowStatus, sentInvitationNote } from "@/lib/teams/invitation-rules";
 import { resendableRole, type RoleOption } from "@/lib/teams/member-row-rules";
@@ -18,6 +19,11 @@ import { roleLabel } from "@/lib/teams/roles";
 import { cell, dateFormat } from "./member-table-cells";
 import { NameCell, RowMenu } from "./member-table-parts";
 import { useTeamAction } from "./use-team-action";
+
+/** A member's name, else their handle, else the start of their address (this table shows the address). Never blank. */
+function memberLabel(member: TeamMemberView): string {
+  return personLabel(member) ?? "this member";
+}
 
 function RoleCell({ member, teamId, options }: { member: TeamMemberView; teamId: string; options: readonly RoleOption[] }) {
   const { pending, run } = useTeamAction();
@@ -32,7 +38,7 @@ function RoleCell({ member, teamId, options }: { member: TeamMemberView; teamId:
       }}
       disabled={pending !== null}
     >
-      <SelectTrigger size="sm" className="h-7 w-28 text-sm" aria-label={`Role for ${member.name || "this member"}`}><SelectValue>{(value: string) => names.get(value) ?? member.roleName}</SelectValue></SelectTrigger>
+      <SelectTrigger size="sm" className="h-7 w-28 text-sm" aria-label={`Role for ${memberLabel(member)}`}><SelectValue>{(value: string) => names.get(value) ?? member.roleName}</SelectValue></SelectTrigger>
       <SelectContent>
         {options.map((role) => <SelectItem key={role.key} value={role.key}>{role.name}</SelectItem>)}
       </SelectContent>
@@ -49,11 +55,11 @@ function RoleCell({ member, teamId, options }: { member: TeamMemberView; teamId:
 function PersonMenu({ member, teamId, removal }: { member: TeamMemberView; teamId: string; removal: RemovalFacts | null }) {
   const { pending, run } = useTeamAction();
   const confirmRemove = useConfirm(removalConfirmKind(removal));
-  const name = member.name || "this member";
+  const name = memberLabel(member);
   return (
     <>
       <RowMenu label={`Actions for ${name}`} disabled={pending !== null}>
-        <DropdownMenuItem variant="destructive" onClick={() => { confirmRemove.request(() => run("remove", () => removeMemberAction(teamId, member.memberId), `${member.name || "Member"} removed.`)); }}>
+        <DropdownMenuItem variant="destructive" onClick={() => { confirmRemove.request(() => run("remove", () => removeMemberAction(teamId, member.memberId), `${name} removed.`)); }}>
           <IconTrash aria-hidden /> Remove from team
         </DropdownMenuItem>
       </RowMenu>
@@ -70,13 +76,12 @@ function PersonMenu({ member, teamId, removal }: { member: TeamMemberView; teamI
 
 /** One person in the Members table, with a role picker and a ⋯ menu when the viewer may change them (member-row-rules.ts). */
 export function PersonRow({ member, teamId, isViewer, roleOptions, canRemove, removal }: { member: TeamMemberView; teamId: string; isViewer: boolean; roleOptions: readonly RoleOption[]; canRemove: boolean; removal?: RemovalFacts | undefined }) {
-  const detail = [member.username ? `@${member.username}` : "", member.email].filter(Boolean).join(" · ");
   return (
     <tr className="border-t" data-member-row="person">
       <NameCell
         avatar={<PixelAvatar seed={member.userId} size={24} />}
-        name={<>{member.name || "Unnamed"}{isViewer ? <span className="ml-1.5 text-xs font-normal text-muted-foreground">(you)</span> : null}</>}
-        detail={detail}
+        name={<>{memberLabel(member)}{isViewer ? <span className="ml-1.5 text-xs font-normal text-muted-foreground">(you)</span> : null}</>}
+        detail={personDetail(member)}
       />
       <td className={cell.middle}><RoleCell member={member} teamId={teamId} options={roleOptions} /></td>
       <td className={cell.wide} />

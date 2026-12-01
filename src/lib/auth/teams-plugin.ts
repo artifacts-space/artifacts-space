@@ -3,6 +3,7 @@ import { adminAc, defaultAc, memberAc, ownerAc } from "better-auth/plugins/organ
 
 import { assertMemberIsNotAgent } from "@/lib/auth/agent-guards";
 import { reconcileAfterDeparture } from "@/lib/auth/team-departure";
+import { personLabel } from "@/lib/person-name-rules";
 import { assertCanInviteAs, assertInvitableRole, assertNotPersonal, assertTeamCapability, assertTeamUpdateAllowed, prepareNewTeam } from "@/lib/teams/guards";
 import { sendTeamInvitationEmail } from "@/lib/teams/invitation-email";
 import { assertCanCreateTeam, assertCanInvite } from "@/lib/teams/invitation-limits";
@@ -13,6 +14,12 @@ import { teamLimits } from "@/lib/teams/limits";
 import { seedBuiltInRoles } from "@/lib/teams/role-store";
 
 const sevenDays = 60 * 60 * 24 * 7;
+
+/** Who the invitation email says invited: their name, else "@handle", else their address (the email already names it). */
+function inviterLabel(inviter: { name?: string | null; username?: unknown; email: string }): string {
+  const username = typeof inviter.username === "string" ? inviter.username : null;
+  return personLabel({ name: inviter.name, username }) ?? inviter.email;
+}
 
 /**
  * Better Auth's own permission check is only an outer fence. A person with a
@@ -63,7 +70,7 @@ export function teamsPlugin() {
         invitationId: data.id,
         email: data.email,
         teamName: data.organization.name,
-        inviterName: data.inviter.user.name || data.inviter.user.email,
+        inviterName: inviterLabel(data.inviter.user),
         expiresAt: new Date(data.invitation.expiresAt),
       }).catch((error: unknown) => {
         noteInvitationSendRefusal(error);

@@ -138,6 +138,25 @@ export async function accountFor(email: string): Promise<{ id: string; emailVeri
   return row ? { id: row.id, emailVerified: row.email_verified, hasPersonalTeam: row.personal } : null;
 }
 
+/** The name stored on an account ("" for one made by an emailed link that has not taken the first step). */
+export async function storedName(userId: string): Promise<string | null> {
+  const result = await db().query<{ name: string }>(`select name from "user" where id = $1`, [userId]);
+  return result.rows[0]?.name ?? null;
+}
+
+/**
+ * An account made before the first step asked for a name: no name, a chosen
+ * handle, a confirmed address. Returns its id and handle; `email` is for the
+ * deleteReviewerAccounts clean-up.
+ */
+export async function createUnnamedTestUser(label: string): Promise<{ id: string; email: string; handle: string }> {
+  const id = randomUUID();
+  const handle = `unnamed-${label}-${id.slice(0, 6)}`;
+  const email = `${handle}@example.com`;
+  await db().query(`insert into "user" (id, name, email, email_verified, username, username_confirmed) values ($1, '', $2, true, $3, true)`, [id, email, handle]);
+  return { id, email, handle };
+}
+
 /** How many sessions an account has. */
 export async function sessionCount(userId: string): Promise<number> {
   const result = await db().query<{ n: string }>(`select count(*) as n from session where user_id = $1`, [userId]);

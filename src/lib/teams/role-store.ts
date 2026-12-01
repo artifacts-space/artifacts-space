@@ -6,6 +6,7 @@ import { getDb } from "@/db";
 import { teamPermissionAudit } from "@/db/roles-schema";
 import { user } from "@/db/schema";
 import { UserFacingError } from "@/lib/user-facing-error";
+import { personLabelSql } from "@/lib/person-label-sql";
 
 import { builtInRoleKeys, builtInRoleNames, defaultRoleCapabilities, isBuiltInRoleKey, isTeamCapability, type TeamCapability } from "./capability-rules";
 import type { TeamRole } from "./roles";
@@ -250,7 +251,7 @@ function capabilityList(value: unknown): string[] {
 /** The newest `limit` audit rows for a team, every action included. Callers must check the viewer is a member. */
 export async function listPermissionAudit(teamId: string, limit = 50): Promise<PermissionAuditView[]> {
   const rows = await getDb()
-    .select({ id: teamPermissionAudit.id, action: teamPermissionAudit.action, subject: teamPermissionAudit.subject, actorName: user.name, before: teamPermissionAudit.before, after: teamPermissionAudit.after, createdAt: teamPermissionAudit.createdAt })
+    .select({ id: teamPermissionAudit.id, action: teamPermissionAudit.action, subject: teamPermissionAudit.subject, actorName: personLabelSql(user), before: teamPermissionAudit.before, after: teamPermissionAudit.after, createdAt: teamPermissionAudit.createdAt })
     .from(teamPermissionAudit)
     .leftJoin(user, eq(user.id, teamPermissionAudit.actorId))
     .where(eq(teamPermissionAudit.teamId, teamId))

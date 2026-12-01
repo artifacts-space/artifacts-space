@@ -5,6 +5,7 @@ import { and, desc, eq, inArray, isNull, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import { teamThemeRevision, user } from "@/db/schema";
 import { UserFacingError } from "@/lib/user-facing-error";
+import { personLabelSql } from "@/lib/person-label-sql";
 
 import type { Theme } from "./schema";
 import { teamPresetLimits } from "./team-preset-limits";
@@ -67,7 +68,7 @@ export async function recordDefaultRevision(teamId: string, defaultTheme: string
 
 async function listRevisions(subject: Subject): Promise<TeamThemeRevisionDto[]> {
   const rows = await getDb()
-    .select({ id: teamThemeRevision.id, createdAt: teamThemeRevision.createdAt, by: user.name, name: teamThemeRevision.name, theme: teamThemeRevision.theme, defaultTheme: teamThemeRevision.defaultTheme })
+    .select({ id: teamThemeRevision.id, createdAt: teamThemeRevision.createdAt, by: personLabelSql(user), name: teamThemeRevision.name, theme: teamThemeRevision.theme, defaultTheme: teamThemeRevision.defaultTheme })
     .from(teamThemeRevision)
     .leftJoin(user, eq(user.id, teamThemeRevision.createdBy))
     .where(subjectWhere(subject))

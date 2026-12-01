@@ -84,6 +84,7 @@ function NavLink({ href, label, active, className }: { href: string; label: stri
 interface AppHeaderProps {
   /** Seeds the account chip's pixel avatar. */
   userId: string;
+  /** The person's name; empty for an account made before the first step asked for one, and then the menu shows the handle and address alone. */
   name: string;
   email: string;
   username: string;
@@ -135,7 +136,7 @@ export function AppHeader({ userId, name, email, username, unreadNotifications, 
               {/* Base UI requires a group label to sit inside a group. */}
               <DropdownMenuGroup>
                 <DropdownMenuLabel className="px-2 py-2">
-                  <span className="block truncate text-sm font-medium">{name}</span>
+                  {name.trim() ? <span className="block truncate text-sm font-medium">{name}</span> : null}
                   <span className="mt-0.5 block truncate font-mono text-xs font-normal text-muted-foreground">@{username}</span>
                   <span className="mt-0.5 block truncate text-xs font-normal text-muted-foreground">{email}</span>
                 </DropdownMenuLabel>
