@@ -163,10 +163,15 @@ Never add a third.
   - It works once (`consumeInvitationLink`, one conditional update), only
     while the invitation is open and unexpired (7 days), and each email
     replaces the one before: a resend makes the earlier link stop working.
-    A failed send keeps the earlier link.
+    A failed send keeps the earlier link. A press that used the link but
+    did not join (no session, or Better Auth refused the accept) gives it
+    back (`releaseInvitationLink`), only while the invitation is open and
+    the link unchanged.
   - Signed in as another inbox, nothing changes until the person chooses
-    "Switch account and join"; that ends the other session first. The
-    invitation never joins the account that was signed in.
+    "Switch account and join"; the other session ends only once the new
+    one exists, so a failed sign-in leaves the person as they were. The
+    invitation never joins the account that was signed in, and a session
+    for any inbox but the invited one is ended at once.
   - An address that signs in with a password, or an agent's, gets no
     sign-in from the link (as with emailed sign-in links); the person
     signs in and joins as before.

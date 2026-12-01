@@ -20,10 +20,11 @@ const mocks = vi.hoisted(() => ({
   passwordAccount: vi.fn(),
   isInTeam: vi.fn(),
   signIn: vi.fn(),
-  signOut: vi.fn(),
+  deleteSession: vi.fn(),
   acceptInvitation: vi.fn(),
   rateLimit: vi.fn(),
   addressInvitationTo: vi.fn(),
+  release: vi.fn(),
 }));
 
 const requestHeaders = new Headers({ cookie: "better-auth.session_token=viewer", origin: "https://artifacts.space" });
@@ -34,13 +35,16 @@ vi.mock("next/headers", () => ({ headers: () => Promise.resolve(requestHeaders) 
 vi.mock("@/lib/session", () => ({ getSession: mocks.session }));
 vi.mock("@/lib/abuse/rate-limit", () => ({ enforceRateLimit: mocks.rateLimit }));
 vi.mock("@/lib/abuse/network-key", () => ({ networkPrefixKey: () => "network" }));
-vi.mock("@/lib/auth/server", () => ({ getAuth: () => ({ api: { signOut: mocks.signOut, acceptInvitation: mocks.acceptInvitation } }) }));
+vi.mock("@/lib/auth/server", () => ({
+  getAuth: () => ({ api: { acceptInvitation: mocks.acceptInvitation }, $context: Promise.resolve({ internalAdapter: { deleteSession: mocks.deleteSession } }) }),
+}));
 vi.mock("@/lib/auth/invitation-sign-in", () => ({ signInAsProvenAddress: (_api: unknown, email: string, headers: Headers) => mocks.signIn(email, headers) as unknown }));
 vi.mock("@/lib/teams/invitation-queries", () => ({ isInTeam: mocks.isInTeam, addressInvitationTo: mocks.addressInvitationTo }));
 vi.mock("@/lib/teams/invitation-link-queries", () => ({
   findInvitationByLink: mocks.find,
   consumeInvitationLink: mocks.consume,
   addressSignsInWithPassword: mocks.passwordAccount,
+  releaseInvitationLink: mocks.release,
 }));
 
 const { joinWithInvitationLinkAction, previewInvitationLinkAction } = await import("./link-actions");
@@ -60,7 +64,7 @@ const invitation: LinkedInvitation = {
   linkUsed: false,
 };
 
-const signedInAs = (email: string, emailVerified = true) => ({ user: { id: `u-${email}`, email, emailVerified } });
+const signedInAs = (email: string, emailVerified = true) => ({ user: { id: `u-${email}`, email, emailVerified }, session: { token: "viewer-token" } });
 
 /** The link's secret matches this invitation only. */
 function linkOpens(found: LinkedInvitation | null) {
@@ -69,7 +73,7 @@ function linkOpens(found: LinkedInvitation | null) {
 
 function expectNothingHappened() {
   expect(mocks.consume).not.toHaveBeenCalled();
-  expect(mocks.signOut).not.toHaveBeenCalled();
+  expect(mocks.deleteSession).not.toHaveBeenCalled();
   expect(mocks.signIn).not.toHaveBeenCalled();
   expect(mocks.acceptInvitation).not.toHaveBeenCalled();
 }
@@ -92,7 +96,8 @@ describe("joinWithInvitationLinkAction", () => {
 
     expect(result).toEqual({ success: true, data: { slug: "northwind" } });
     expect(mocks.consume).toHaveBeenCalledWith("inv-1", hashInvitationLinkToken(token), expect.any(Date));
-    expect(mocks.signOut).not.toHaveBeenCalled();
+    expect(mocks.deleteSession).not.toHaveBeenCalled();
+    expect(mocks.release, "a join keeps the link used").not.toHaveBeenCalled();
     expect(mocks.signIn).toHaveBeenCalledWith("ann@example.com", requestHeaders);
     expect(mocks.acceptInvitation).toHaveBeenCalledWith({ body: { invitationId: "inv-1" }, headers: invitedHeaders });
   });
@@ -150,13 +155,14 @@ describe("joinWithInvitationLinkAction", () => {
     expectNothingHappened();
   });
 
-  it("should end the other session, then sign in as the invited address and join, when the person chose to switch", async () => {
+  it("should sign in as the invited address, then end the other session, and join, when the person chose to switch", async () => {
     mocks.session.mockResolvedValue(signedInAs("bob@example.com"));
     const result = await joinWithInvitationLinkAction({ invitationId: "inv-1", token, switchAccount: true });
 
     expect(result.success).toBe(true);
-    expect(mocks.signOut).toHaveBeenCalledWith({ headers: requestHeaders });
     expect(mocks.signIn).toHaveBeenCalledWith("ann@example.com", requestHeaders);
+    expect(mocks.deleteSession).toHaveBeenCalledWith("viewer-token");
+    expect(mocks.signIn.mock.invocationCallOrder[0]).toBeLessThan(mocks.deleteSession.mock.invocationCallOrder[0] ?? 0);
     expect(mocks.acceptInvitation).toHaveBeenCalledWith({ body: { invitationId: "inv-1" }, headers: invitedHeaders });
     expect(mocks.acceptInvitation.mock.calls[0]?.[0]).not.toMatchObject({ headers: requestHeaders });
   });
@@ -175,8 +181,27 @@ describe("joinWithInvitationLinkAction", () => {
     mocks.session.mockResolvedValue(signedInAs("ann@example.com", false));
     await joinWithInvitationLinkAction({ invitationId: "inv-1", token, switchAccount: false });
 
-    expect(mocks.signOut).toHaveBeenCalled();
+    expect(mocks.deleteSession).toHaveBeenCalledWith("viewer-token");
     expect(mocks.acceptInvitation).toHaveBeenCalledWith({ body: { invitationId: "inv-1" }, headers: invitedHeaders });
+  });
+
+  it("should keep the other account signed in and give the link back when the switch could not sign in", async () => {
+    mocks.session.mockResolvedValue(signedInAs("bob@example.com"));
+    mocks.signIn.mockResolvedValue(null);
+    const result = await joinWithInvitationLinkAction({ invitationId: "inv-1", token, switchAccount: true });
+
+    expect(result.success).toBe(false);
+    expect(mocks.deleteSession).not.toHaveBeenCalled();
+    expect(mocks.acceptInvitation).not.toHaveBeenCalled();
+    expect(mocks.release).toHaveBeenCalledWith("inv-1", hashInvitationLinkToken(token));
+  });
+
+  it("should give the link back when Better Auth refuses the accept, so the same email can try again", async () => {
+    mocks.acceptInvitation.mockRejectedValue(Object.assign(new Error("full"), { body: { code: "ORGANIZATION_MEMBERSHIP_LIMIT_REACHED" } }));
+    const result = await joinWithInvitationLinkAction({ invitationId: "inv-1", token, switchAccount: false });
+
+    expect(result.success).toBe(false);
+    expect(mocks.release).toHaveBeenCalledWith("inv-1", hashInvitationLinkToken(token));
   });
 
   it("should refuse, using nothing up, when the invited address signs in with a password", async () => {
@@ -222,6 +247,7 @@ describe("joinWithInvitationLinkAction", () => {
 
     expect(result.success).toBe(false);
     expect(mocks.acceptInvitation).not.toHaveBeenCalled();
+    expect(mocks.release).toHaveBeenCalled();
   });
 
   it("should do nothing when the network is over its limit", async () => {

@@ -17,7 +17,7 @@ describe.runIf(Boolean(databaseUrl))("invitation link queries with a database", 
   const { eq, inArray } = await import("drizzle-orm");
   const { getDb } = await import("@/db");
   const { account, team, teamInvitation, user } = await import("@/db/schema");
-  const { addressSignsInWithPassword, consumeInvitationLink, findInvitationByLink, storeInvitationLinkHash } = await import("./invitation-link-queries");
+  const { addressSignsInWithPassword, consumeInvitationLink, findInvitationByLink, releaseInvitationLink, storeInvitationLinkHash } = await import("./invitation-link-queries");
   const { hashInvitationLinkToken, newInvitationLinkToken } = await import("./invitation-link-token");
 
   const tag = randomUUID().slice(0, 8);
@@ -56,8 +56,9 @@ describe.runIf(Boolean(databaseUrl))("invitation link queries with a database", 
       invite("late", "late@example.com", -1),
       invite("closed", "closed@example.com"),
       invite("resent", "resent@example.com"),
+      invite("again", "again@example.com"),
     ]);
-    for (const name of ["ann", "bob", "twice", "late", "closed", "resent"]) await sendLink(name);
+    for (const name of ["ann", "bob", "twice", "late", "closed", "resent", "again"]) await sendLink(name);
     await db.update(teamInvitation).set({ status: "canceled" }).where(eq(teamInvitation.id, id("closed")));
   });
 
@@ -105,6 +106,26 @@ describe.runIf(Boolean(databaseUrl))("invitation link queries with a database", 
     expect(await findInvitationByLink(id("resent"), earlier)).toBeNull();
     expect(await consumeInvitationLink(id("resent"), earlier, new Date())).toBeNull();
     expect(await consumeInvitationLink(id("resent"), hashOf("resent"), new Date())).toBe("resent@example.com");
+  });
+
+  it("should give a used link back for another try only while the invitation is open and the link unchanged", async () => {
+    const used = hashOf("again");
+    expect(await consumeInvitationLink(id("again"), used, new Date())).toBe("again@example.com");
+    await releaseInvitationLink(id("again"), hashOf("ann"));
+    expect(await findInvitationByLink(id("again"), used), "another invitation's secret gives nothing back").toMatchObject({ linkUsed: true });
+
+    await releaseInvitationLink(id("again"), used);
+    expect(await consumeInvitationLink(id("again"), used, new Date()), "released once, it works once more").toBe("again@example.com");
+
+    await sendLink("again");
+    await consumeInvitationLink(id("again"), hashOf("again"), new Date());
+    await releaseInvitationLink(id("again"), used);
+    expect(await findInvitationByLink(id("again"), hashOf("again")), "a replaced secret releases nothing").toMatchObject({ linkUsed: true });
+
+    await getDb().update(teamInvitation).set({ status: "accepted" }).where(eq(teamInvitation.id, id("again")));
+    await releaseInvitationLink(id("again"), hashOf("again"));
+    expect(await consumeInvitationLink(id("again"), hashOf("again"), new Date()), "a joined invitation's link stays dead").toBeNull();
+    expect(await findInvitationByLink(id("again"), hashOf("again"))).toMatchObject({ linkUsed: true });
   });
 
   it("should never give a closed invitation a working link again", async () => {

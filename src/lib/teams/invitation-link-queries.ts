@@ -85,6 +85,21 @@ export async function consumeInvitationLink(invitationId: string, tokenHash: str
 }
 
 /**
+ * Gives a link back after a press that used it but did not join (no
+ * session could be made, or Better Auth refused the accept, say because
+ * the team is full), so the same email can try again. Only while the
+ * invitation is still open and the link is the one that was used: a joined,
+ * closed, or resent invitation keeps its link dead. Two presses at once are
+ * still one: the second was refused while the first held the link.
+ */
+export async function releaseInvitationLink(invitationId: string, tokenHash: string): Promise<void> {
+  await getDb()
+    .update(teamInvitation)
+    .set({ linkUsedAt: null })
+    .where(and(eq(teamInvitation.id, invitationId), eq(teamInvitation.linkTokenHash, tokenHash), eq(teamInvitation.status, "pending")));
+}
+
+/**
  * Whether an account at this address's inbox, if any, signs in with a
  * password (test logins the owner made). Such accounts never get an emailed
  * sign-in link (skipLinksForPasswordAccounts), so an invitation link does

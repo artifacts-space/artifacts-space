@@ -7,6 +7,7 @@ import { gmailMailboxSignIn } from "./gmail-mailbox-sign-in";
 import { signInAsProvenAddress } from "./invitation-sign-in";
 import { magicLinkPluginOptions, takeDevMagicLink } from "./magic-link-email";
 import { skipLinksForPasswordAccounts } from "./password-sign-in-options";
+import { keepCaughtSignInLink } from "./sign-in-link-capture";
 import { emptyTables, memoryMailboxFinder, origin, type Tables } from "./social-auth-harness";
 
 /*
@@ -128,6 +129,20 @@ describe("signInAsProvenAddress", () => {
 
     expect(signedIn).toBeNull();
     expect(tables.session).toEqual([]);
+  });
+
+  it("should end at once, and hand back nothing, a session for an inbox the link did not prove", async () => {
+    const signOut = vi.fn(() => Promise.resolve());
+    const stray = {
+      signInMagicLink: () => Promise.resolve(keepCaughtSignInLink(`${origin}/api/auth/magic-link/verify?token=t1`)),
+      magicLinkVerify: () => Promise.resolve({ headers: new Headers({ "set-cookie": "better-auth.session_token=stray; Path=/" }), response: { user: { email: "someone-else@example.com" } } }),
+      signOut,
+    };
+
+    const signedIn = await signInAsProvenAddress(stray, "invited@example.com", requestHeaders());
+
+    expect(signedIn).toBeNull();
+    expect(signOut).toHaveBeenCalledWith({ headers: expect.any(Headers) as Headers });
   });
 
   it("should still send the link as usual when someone asks for a sign-in link over HTTP", async () => {

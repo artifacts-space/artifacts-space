@@ -1,11 +1,16 @@
 import { applySetCookies } from "better-auth/cookies";
 
+import { sameMailbox } from "@/lib/auth/mailbox-key-rules";
 import { catchSignInLink } from "@/lib/auth/sign-in-link-capture";
 
-/** The two Better Auth calls an invitation link's sign-in makes: its sign-in link request and that link's check. */
+/**
+ * The Better Auth calls an invitation link's sign-in makes: its sign-in link
+ * request, that link's check, and a sign-out for a session it must not keep.
+ */
 export interface ProvenAddressAuth {
   signInMagicLink: (input: { body: { email: string }; headers: Headers }) => Promise<unknown>;
   magicLinkVerify: (input: { query: { token: string }; headers: Headers; returnHeaders: true }) => Promise<{ headers: Headers; response: { user: { email: string } } }>;
+  signOut: (input: { headers: Headers }) => Promise<unknown>;
 }
 
 /** The request's headers with no cookies, so nothing the browser sent stands in for the new session. */
@@ -34,8 +39,9 @@ function withoutCookies(requestHeaders: Headers): Headers {
  *
  * Returns headers that carry the new session, for calls later in the same
  * request, and the address of the account signed in; or null when no link
- * was made: Better Auth makes none for an account that signs in with a
- * password or for an agent's address.
+ * was made (Better Auth makes none for an account that signs in with a
+ * password or for an agent's address), or when the account signed in does
+ * not reach the same inbox as `email` (that session is ended at once).
  */
 export async function signInAsProvenAddress(auth: ProvenAddressAuth, email: string, requestHeaders: Headers): Promise<{ headers: Headers; email: string } | null> {
   const signedOut = withoutCookies(requestHeaders);
@@ -45,5 +51,10 @@ export async function signInAsProvenAddress(auth: ProvenAddressAuth, email: stri
   const answer = await auth.magicLinkVerify({ query: { token }, headers: signedOut, returnHeaders: true });
   const sessionHeaders = new Headers(signedOut);
   applySetCookies(sessionHeaders, answer.headers.getSetCookie());
+  // The link proved one inbox: a session for any other is ended at once and never used.
+  if (!sameMailbox(answer.response.user.email, email)) {
+    await auth.signOut({ headers: sessionHeaders });
+    return null;
+  }
   return { headers: sessionHeaders, email: answer.response.user.email };
 }
