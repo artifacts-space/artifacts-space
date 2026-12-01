@@ -2,6 +2,7 @@ import { organization } from "better-auth/plugins";
 import { adminAc, defaultAc, memberAc, ownerAc } from "better-auth/plugins/organization/access";
 
 import { assertMemberIsNotAgent } from "@/lib/auth/agent-guards";
+import { assertAddressConfirmed } from "@/lib/auth/confirmed-address";
 import { reconcileAfterDeparture } from "@/lib/auth/team-departure";
 import { personLabel } from "@/lib/person-name-rules";
 import { assertCanInviteAs, assertInvitableRole, assertNotPersonal, assertTeamCapability, assertTeamUpdateAllowed, prepareNewTeam } from "@/lib/teams/guards";
@@ -91,6 +92,8 @@ export function teamsPlugin() {
     },
     organizationHooks: {
       beforeCreateOrganization: async ({ organization: data, user }) => {
+        // Only a confirmed account creates a team others can join (confirmed-address-rules.ts).
+        await assertAddressConfirmed(user.id);
         const prepared = await prepareNewTeam(data, user.id);
         await assertCanCreateTeam(user.id);
         return { data: { ...data, ...prepared } };
@@ -110,6 +113,7 @@ export function teamsPlugin() {
         await assertMemberIsNotAgent(member.userId, "join another team");
       },
       beforeCreateInvitation: async ({ invitation, inviter, organization: team }) => {
+        await assertAddressConfirmed(inviter.id);
         assertNotPersonal(team, "invite people");
         assertInvitableRole(invitation.role);
         await assertCanInviteAs(inviter.id, team.id, invitation.role);

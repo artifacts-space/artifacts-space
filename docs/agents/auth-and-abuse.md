@@ -18,6 +18,64 @@ rules apply here too. Read this before you change sign-in (GitHub, Google, passw
     `hd` claim equal to the address's domain. A consumer Google account on an
     outside address stays "verified" after its owner loses that mailbox. A
     Google account that is already linked keeps signing in.
+  - GitHub lets a person make any address primary before confirming it.
+    A GitHub sign-in that would create an account from an address GitHub
+    does not report verified is refused in `validateUserInfo`
+    (`githubIdentityProblem` in `github-sign-in-rules.ts`, Better Auth's
+    `emailVerified` for the `create-user` action; anything but true is
+    unverified) with `github_email_not_verified`, shown as the neutral
+    address message: a sentence of its own would tell the visitor that no
+    account has the address. Signing in to an account GitHub is already
+    linked to still works, and linking is left to Better Auth's own rule,
+    which already wants a verified address. So no sign-in creates an
+    unconfirmed account any more (magic links and Google create confirmed
+    ones, the owner's script too); accounts made before the rule remain,
+    and agents' user rows are unconfirmed by design and never sign in.
+    `github-sign-in.test.ts` runs it through the callback.
+  - Only an account whose address is confirmed creates access (the
+    owner, 1 Dec 2026: block, don't wipe). An unconfirmed account carries
+    no proof that its holder owns the inbox, so it cannot add a way in that
+    the inbox's real owner would later inherit. The decision is
+    `mayCreateAccess` in `src/lib/auth/confirmed-address-rules.ts`, read
+    from the database by one query (`addressStateOf` in
+    `address-state-query.ts`), never from the session cookie, which keeps
+    the user for 5 minutes. `assertAddressConfirmed`
+    (`confirmed-address.ts`) refuses with a 403 `EMAIL_NOT_CONFIRMED` whose
+    message says to confirm the address. It guards every creation path:
+    - API tokens: `createTokenAction` (Connections).
+    - Agents and agent tokens: `createAgent` and `createAgentToken` in
+      `src/lib/agents/service.ts`, for the person who adds them (an agent's
+      own user row is unconfirmed by design and never checked).
+    - Shared teams and team invitations: the teams plugin's
+      `beforeCreateOrganization` and `beforeCreateInvitation`, so the HTTP
+      route and the server actions alike. Personal teams are made at
+      sign-up and need no check; accepting an invitation already needs a
+      confirmed address (`requireEmailVerificationOnInvitation`).
+    - MCP apps: `confirmedAddressGuard`, a Better Auth plugin on the OAuth
+      server's grant routes (`oauthRouteNeedsConfirmedAddress`:
+      authorize, continue, consent, update-consent, create-client, and
+      register with a session). Authorize sends the browser to the consent
+      page unsigned, so no code is issued even from an earlier approval;
+      that page asks the person to confirm the address and comes back to
+      the same authorization (`authorizationRetryPath`). The others answer
+      403. Registration without a session owns nothing and passes.
+    Not gated, by decision: MCP connection records (they describe a
+    connection a credential already makes, and grant nothing) and browser
+    notifications (they deliver the account's own notices and act on
+    nothing). Nothing an unconfirmed account already holds is revoked or
+    disabled, and confirming an address deletes only what Better Auth's
+    emailed-link check does (`revokeUnprovenAccountAccess`: social logins
+    and sessions); `confirmed-address.db.test.ts` checks every other grant
+    stays. The refusal pages (Connections, a team page, Create a team, the
+    consent page) show `ConfirmAddressNotice`, whose button emails a
+    sign-in link to the account's own stored address
+    (`sendConfirmationLinkAction`), never one from the request, under the
+    sign-in form's per-network and per-inbox limits; following it confirms
+    the address and comes back. A Gmail address with a confirmed account
+    at another spelling of the inbox signs in to that account instead
+    (`gmailMailboxSignIn`), as any sign-in link does.
+    `e2e/confirm-address-db.spec.ts` runs the refusal and the retry for an
+    API token and an MCP app's approval.
   - Only the browser redirect flow signs in with Google
     (`disableIdTokenSignIn`). The server fixes the scopes (openid, email,
     profile): `socialSignInGuard` refuses `scopes` and `additionalParams` on
@@ -42,8 +100,8 @@ rules apply here too. Read this before you change sign-in (GitHub, Google, passw
     per-address sign-in link limits count per inbox (`magicLinkChecks`).
     GitHub sign-in does not do this yet. Accounts made before the rule
     are not merged. A confirmed account at the exact address keeps it; an
-    unconfirmed one there (a GitHub sign-in with an unverified address can
-    make one) gives way to a confirmed account at the same Gmail inbox,
+    unconfirmed one there (before GitHub sign-in refused unverified
+    addresses, one could make it) gives way to a confirmed account at the same Gmail inbox,
     and keeps its address only when the inbox has none; any other
     spelling of an inbox with two confirmed accounts reaches the older one
     (`accountsAtMailbox` orders confirmed accounts first, the exact

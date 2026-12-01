@@ -1,6 +1,7 @@
 import type { Account, BetterAuthOptions, BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 
+import { githubIdentityProblem } from "@/lib/auth/github-sign-in-rules";
 import { googleMailboxProfile, type MailboxAccountFinder } from "@/lib/auth/gmail-mailbox-sign-in";
 import { googleCredentials, googleIdentityProblem, isRealCredential, type GoogleSignInEnv } from "@/lib/auth/google-sign-in-rules";
 import { assertNoPasswordWrite, passwordAccountLinkProblem } from "@/lib/auth/password-sign-in-options";
@@ -88,12 +89,14 @@ export const accountLinking = {
  * Better Auth's `user.validateUserInfo` gate. It refuses a Google identity
  * whose email Google has not verified, at every step, and one whose address
  * Google is not the authority for when it would create or join an account
- * (googleIdentityProblem). It also refuses any GitHub or Google login that
- * would join an account with a password (passwordAccountLinkProblem).
+ * (googleIdentityProblem), and a GitHub sign-in that would create an account
+ * from an address GitHub has not verified (githubIdentityProblem), so no new
+ * account starts unconfirmed. It also refuses any GitHub or Google login
+ * that would join an account with a password (passwordAccountLinkProblem).
  * Everything else passes.
  */
 export const validateUserInfo: NonNullable<NonNullable<BetterAuthOptions["user"]>["validateUserInfo"]> = async (data, ctx) =>
-  googleIdentityProblem(data) ?? (await passwordAccountLinkProblem(data, ctx));
+  googleIdentityProblem(data) ?? githubIdentityProblem(data) ?? (await passwordAccountLinkProblem(data, ctx));
 
 /**
  * Refuses a GitHub or Google sign-in or link request that asks the provider
