@@ -5,6 +5,7 @@ import { registerArtifactTools } from "@/lib/mcp/artifact-tools";
 import { registerCanvasTools } from "@/lib/mcp/canvas-tools";
 import { registerFileTools } from "@/lib/mcp/file-tools";
 import { registerFormatTools } from "@/lib/mcp/format-tools";
+import { registerInvitationTools } from "@/lib/mcp/invitation-tools";
 import { registerPageFileTools } from "@/lib/mcp/page-file-tools";
 import { registerPageImageTool } from "@/lib/mcp/page-image-tool";
 import { registerProjectTools } from "@/lib/mcp/project-tools";
@@ -35,7 +36,7 @@ export interface DocsMcpTool {
   args: PropRow[];
 }
 
-export const mcpToolGroups = ["Artifacts", "Version history", "Views", "Formats", "Canvas frames", "Section templates", "Themes", "Files", "Inbox and comments"] as const;
+export const mcpToolGroups = ["Artifacts", "Version history", "Views", "Formats", "Canvas frames", "Section templates", "Themes", "Files", "Inbox and comments", "Team invitations"] as const;
 export type McpToolGroup = (typeof mcpToolGroups)[number];
 
 interface ToolConfig {
@@ -82,6 +83,7 @@ function recordTools(): DocsMcpTool[] {
   registerPageFileTools(recordingServer("Files", tools), docsUserId, "full");
   registerPageImageTool(recordingServer("Files", tools), docsUserId, "full");
   registerTeamTools(recordingServer("Inbox and comments", tools), docsUserId, "full");
+  registerInvitationTools(recordingServer("Team invitations", tools), docsUserId, "full");
   registerVersionTools(recordingServer("Version history", tools), docsUserId, "full");
   registerViewTools(recordingServer("Views", tools), docsUserId, "full");
   return tools;

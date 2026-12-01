@@ -10,6 +10,7 @@ import { registerArtifactTools } from "./artifact-tools";
 import { registerCanvasTools } from "./canvas-tools";
 import { registerFileTools } from "./file-tools";
 import { registerFormatTools } from "./format-tools";
+import { registerInvitationTools } from "./invitation-tools";
 import { registerPageFileTools } from "./page-file-tools";
 import { registerPageImageTool } from "./page-image-tool";
 import { registerProjectTools } from "./project-tools";
@@ -36,6 +37,7 @@ const readOnlyTools = [
   "comments_list",
   "files_get_download_url",
   "inbox_list",
+  "invitations_list",
   "projects_list",
   "tags_list",
   "teams_list",
@@ -60,6 +62,7 @@ async function connect(access: McpAccess) {
   registerPageFileTools(server, "user-1", access);
   registerPageImageTool(server, "user-1", access);
   registerTeamTools(server, "user-1", access);
+  registerInvitationTools(server, "user-1", access);
   registerVersionTools(server, "user-1", access);
   registerViewTools(server, "user-1", access);
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

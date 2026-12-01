@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { fakeDatabaseUrl } from "@/test/fake-database-url";
 
-import { viewerInvitationsQuery } from "./queries";
+import { pendingInvitationsQuery, viewerInvitationsQuery } from "./queries";
 
 /*
  * The invitations a signed-in person is shown name a team and its inviter,
@@ -32,6 +32,18 @@ describe("viewerInvitationsQuery", () => {
     expect(sql).toContain('"team_member"."id" is null');
     expect(params).toContain("user-1");
     expect(sql).not.toMatch(/exists/i);
+    expect(sql).not.toMatch(selfCompare);
+  });
+});
+
+describe("pendingInvitationsQuery", () => {
+  it("should read only pending invitations of the teams asked for, with no subquery, when it lists several teams", () => {
+    const { sql, params } = pendingInvitationsQuery(db, ["team-1", "team-2"], new Date(0)).toSQL();
+    expect(sql).toMatch(/"team_id" in \(\$\d+, \$\d+\)/);
+    expect(sql).toMatch(/"status" = \$\d+/);
+    expect(sql).toMatch(/"expires_at" > \$\d+/);
+    expect(params).toEqual(expect.arrayContaining(["team-1", "team-2", "pending"]));
+    expect(sql).not.toMatch(/exists|\(select/i);
     expect(sql).not.toMatch(selfCompare);
   });
 });

@@ -53,6 +53,8 @@ export const toolAccess = {
   page_files_publish: "write",
   // A picture of an HTML artifact's running page, drawn on request: only for callers who may edit it, on any connection.
   artifacts_page_image: "read",
+  // Team invitations: the notice for your own address, and the Members list of teams where you invite people. Nothing is changed.
+  invitations_list: "read",
   // Inbox and comments
   inbox_list: "read",
   comments_list: "read",

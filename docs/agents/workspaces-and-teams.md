@@ -168,6 +168,17 @@ through `InvitationButtons`; never add a second way to accept.
   tags are other addresses here: someone invited as `kim.lee@gmail.com`
   who signs in as `kimlee@gmail.com` is not shown the invitation. The
   inviter sends a new one to the address the person signs in with.
+- **Agents read the same invitations** (MCP `invitations_list`,
+  `src/lib/mcp/invitation-tools.ts`): the notice for the caller's own
+  address (`listInvitationsForViewer`, so an unconfirmed address gets only
+  its own address, never the team), and the Members list's invitations for
+  each team where the caller `managesInvitations` (`member-row-rules.ts`,
+  which the team page uses too), with `can` from `invitationRowActions`.
+  An address appears only in that Members list; never a token, an
+  invitation's id, or its link. It is read only: joining, declining,
+  sending, and cancelling over MCP wait for the owner's decision.
+  `invitation-tools.db.test.ts` checks each caller's refusals and that the
+  statement count does not grow with the rows.
 - `e2e/invitation-notice.spec.ts` checks the notice and the Members row on
   the fixtures (`/dev/workspace?invited=open|verify`, `/dev/team`), with
   axe; `e2e/invite-flow-db.spec.ts` joins, declines, and checks the

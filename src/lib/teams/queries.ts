@@ -105,6 +105,16 @@ export async function listTeamsForUser(userId: string): Promise<TeamMembership[]
   return toMemberships(rows);
 }
 
+/** Every team the user belongs to, as listTeamsForUser orders them, each with its team's roles: one roles query for all of them. */
+export async function listTeamAccessForUser(userId: string): Promise<TeamAccess[]> {
+  const rows = await membershipQuery(getDb(), userId).orderBy(desc(team.personal), asc(team.name));
+  const roles = await loadTeamRoles([...new Set(rows.map((row) => row.id))]);
+  return rows.map((row) => {
+    const teamRoles = roles.get(row.id) ?? new Map<string, TeamRoleView>();
+    return { membership: toMembership(row, teamRoles), roles: teamRoles };
+  });
+}
+
 /** The ids of every team the user belongs to. */
 export async function listTeamIdsForUser(userId: string): Promise<Set<string>> {
   const rows = await getDb().select({ teamId: teamMember.teamId }).from(teamMember).where(eq(teamMember.userId, userId));
@@ -213,7 +223,73 @@ export interface PendingInvitationView {
   delivered: boolean;
 }
 
+/** A pending invitation with who sent it and when, for readers that name the sender (MCP `invitations_list`). */
+export interface PendingInvitationDetail extends PendingInvitationView {
+  teamId: string;
+  inviterId: string;
+  createdAt: string;
+}
+
 const MS_PER_DAY = 86_400_000;
+
+/**
+ * The query behind the pending invitations: pending rows of these teams
+ * that expired no earlier than `shownSince`. One table, no subquery, so
+ * nothing can compare a column with itself (AGENTS.md tripwire). Exported
+ * for its `.toSQL()` test.
+ */
+export function pendingInvitationsQuery(db: Pick<ReturnType<typeof getDb>, "select">, teamIds: readonly string[], shownSince: Date) {
+  return db
+    .select({ id: teamInvitation.id, teamId: teamInvitation.teamId, email: teamInvitation.email, role: teamInvitation.role, inviterId: teamInvitation.inviterId, expiresAt: teamInvitation.expiresAt, createdAt: teamInvitation.createdAt, emailFailedAt: teamInvitation.emailFailedAt })
+    .from(teamInvitation)
+    .where(and(inArray(teamInvitation.teamId, [...teamIds]), eq(teamInvitation.status, "pending"), gt(teamInvitation.expiresAt, shownSince)));
+}
+
+type PendingRow = Awaited<ReturnType<typeof pendingInvitationsQuery>>[number];
+
+function toPendingDetail(row: PendingRow & { expired: boolean }): PendingInvitationDetail {
+  return { id: row.id, teamId: row.teamId, email: row.email, role: parseTeamRole(row.role), inviterId: row.inviterId, expiresAt: row.expiresAt.toISOString(), createdAt: row.createdAt.toISOString(), expired: row.expired, delivered: row.emailFailedAt === null };
+}
+
+/** The value of `key` in `map`, set to `empty()` first when it is missing. */
+function entryOf<K, V>(map: Map<K, V>, key: K, empty: () => V): V {
+  const found = map.get(key);
+  if (found !== undefined) return found;
+  const created = empty();
+  map.set(key, created);
+  return created;
+}
+
+/**
+ * Unanswered invitations for several teams in two queries, whatever the
+ * number of teams: every open one, then recently expired ones the inviter
+ * may want to send again (visibleInvitations decides, team by team). Every
+ * team asked for has an entry. Callers must check the viewer may invite
+ * people in each team (`can(member, "members.invite")`).
+ */
+export async function listPendingInvitationsByTeam(teamIds: readonly string[], now = new Date()): Promise<Map<string, PendingInvitationDetail[]>> {
+  const byTeam = new Map<string, PendingInvitationDetail[]>(teamIds.map((teamId) => [teamId, []]));
+  if (teamIds.length === 0) return byTeam;
+  const shownSince = new Date(now.getTime() - EXPIRED_INVITATION_DAYS * MS_PER_DAY);
+  const email = sql<string>`lower(${teamInvitation.email})`;
+  const [rows, newest] = await Promise.all([
+    pendingInvitationsQuery(getDb(), teamIds, shownSince),
+    getDb()
+      .select({ teamId: teamInvitation.teamId, email, createdAt: sql<Date>`max(${teamInvitation.createdAt})`.mapWith(teamInvitation.createdAt) })
+      .from(teamInvitation)
+      .where(inArray(teamInvitation.teamId, [...teamIds]))
+      .groupBy(teamInvitation.teamId, email),
+  ]);
+  // The newest invitation to each address (lowercased) in any state, and the listed rows, team by team.
+  const newestByTeam = new Map<string, Map<string, Date>>();
+  for (const row of newest) entryOf(newestByTeam, row.teamId, () => new Map<string, Date>()).set(row.email, row.createdAt);
+  const rowsByTeam = new Map<string, (PendingRow & { expired: boolean })[]>();
+  for (const row of rows) entryOf(rowsByTeam, row.teamId, () => []).push({ ...row, expired: row.expiresAt <= now });
+  for (const [teamId, listed] of byTeam) {
+    listed.push(...visibleInvitations(rowsByTeam.get(teamId) ?? [], newestByTeam.get(teamId) ?? new Map<string, Date>()).map(toPendingDetail));
+  }
+  return byTeam;
+}
 
 /**
  * Unanswered invitations for a team: every open one, then recently expired
@@ -221,22 +297,9 @@ const MS_PER_DAY = 86_400_000;
  * Callers must check the viewer may invite people (`can(member, "members.invite")`).
  */
 export async function listPendingInvitations(teamId: string, now = new Date()): Promise<PendingInvitationView[]> {
-  const shownSince = new Date(now.getTime() - EXPIRED_INVITATION_DAYS * MS_PER_DAY);
-  const email = sql<string>`lower(${teamInvitation.email})`;
-  const [rows, newest] = await Promise.all([
-    getDb()
-      .select({ id: teamInvitation.id, email: teamInvitation.email, role: teamInvitation.role, expiresAt: teamInvitation.expiresAt, createdAt: teamInvitation.createdAt, emailFailedAt: teamInvitation.emailFailedAt })
-      .from(teamInvitation)
-      .where(and(eq(teamInvitation.teamId, teamId), eq(teamInvitation.status, "pending"), gt(teamInvitation.expiresAt, shownSince))),
-    getDb()
-      .select({ email, createdAt: sql<Date>`max(${teamInvitation.createdAt})`.mapWith(teamInvitation.createdAt) })
-      .from(teamInvitation)
-      .where(eq(teamInvitation.teamId, teamId))
-      .groupBy(email),
-  ]);
-  const newestByEmail = new Map(newest.map((row) => [row.email, row.createdAt]));
-  const listed = visibleInvitations(rows.map((row) => ({ ...row, expired: row.expiresAt <= now })), newestByEmail);
-  return listed.map(({ id, email: address, role, expiresAt, expired, emailFailedAt }) => ({ id, email: address, role: parseTeamRole(role), expiresAt: expiresAt.toISOString(), expired, delivered: emailFailedAt === null }));
+  const listed = (await listPendingInvitationsByTeam([teamId], now)).get(teamId) ?? [];
+  // Only what the Members list shows, so the page sends the browser no more than it draws.
+  return listed.map(({ id, email, role, expiresAt, expired, delivered }) => ({ id, email, role, expiresAt, expired, delivered }));
 }
 
 /** The team an invitation belongs to, or null when there is no such invitation. */
