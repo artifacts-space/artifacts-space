@@ -1,6 +1,6 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
-import { asc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { user } from "@/db/schema";
@@ -19,13 +19,18 @@ import { isGmailAddress, mailboxKey, mailboxSpelling, type MailboxAccount } from
 /** Finds the accounts whose address reaches the same inbox as `email`, oldest first. */
 export type MailboxAccountFinder = (email: string) => Promise<MailboxAccount[]>;
 
-/** The accounts at `email`'s inbox, from the `mailbox_key` column, oldest first. */
+/**
+ * The accounts at `email`'s inbox, from the `mailbox_key` column:
+ * confirmed ones first, oldest first within each, so the cap never hides a
+ * confirmed account behind unconfirmed ones. An inbox that already has two
+ * confirmed accounts (made before this rule) always reaches the older one.
+ */
 export async function accountsAtMailbox(email: string): Promise<MailboxAccount[]> {
   return getDb()
     .select({ email: user.email, emailVerified: user.emailVerified })
     .from(user)
     .where(eq(user.mailboxKey, mailboxKey(email)))
-    .orderBy(asc(user.createdAt))
+    .orderBy(desc(user.emailVerified), asc(user.createdAt))
     .limit(10);
 }
 

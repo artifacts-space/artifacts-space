@@ -153,4 +153,15 @@ describe.runIf(Boolean(databaseUrl))("mailbox keys with a database", async () =>
     expect(await accountsAtMailbox(`${kimLocal.replaceAll(".", "")}@googlemail.com`)).toEqual([{ email: kimGmail, emailVerified: true }]);
     expect(await accountsAtMailbox(company.replace("a.b.", "ab."))).toEqual([]);
   });
+
+  it("should put the confirmed account first even behind more older unconfirmed spellings than the cap", async () => {
+    const lee = `lee.${tag}`;
+    const older = Array.from({ length: 11 }, (_, index) => ({ id: id(`lee-${String(index)}`), name: "Lee", email: `${lee}+${String(index)}@gmail.com`, createdAt: at(-20 + index) }));
+    const confirmed = { id: id("lee-confirmed"), name: "Lee", email: `${lee}@gmail.com`, emailVerified: true, createdAt: at(-1) };
+    await getDb().insert(user).values([...older, confirmed]);
+    const found = await accountsAtMailbox(`${lee.replaceAll(".", "")}@googlemail.com`);
+    await getDb().delete(user).where(inArray(user.id, [...older.map((row) => row.id), confirmed.id]));
+    expect(found[0]).toEqual({ email: confirmed.email, emailVerified: true });
+    expect(found).toHaveLength(10);
+  });
 });

@@ -5,6 +5,10 @@
 -- address: lowercased, nothing else changed. IMMUTABLE, so generated columns
 -- and indexes can use it. Adding a function changes no data and nothing the
 -- old code reads.
+-- Changing the rule later is not a CREATE OR REPLACE alone: the stored
+-- mailbox_key columns keep the keys computed when each row was written, so
+-- drop and re-add those columns (and their indexes) in the same migration to
+-- recompute every row, and change mailboxKey in the same pull request.
 CREATE OR REPLACE FUNCTION mailbox_key(address text) RETURNS text
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
   SELECT CASE

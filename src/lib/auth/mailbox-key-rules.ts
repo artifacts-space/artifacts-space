@@ -36,7 +36,10 @@ export function isGmailAddress(email: string): boolean {
  * The inbox an address reaches. For `gmail.com` and `googlemail.com`: the
  * part before the @ lowercased, with every dot and anything from the first
  * `+` dropped, at `gmail.com`. Every other address: lowercased, nothing else
- * changed.
+ * changed. The SQL function `mailbox_key` (drizzle/0055) is its twin and
+ * backs the stored `mailbox_key` columns, so a change to this rule also
+ * replaces that function and drops and re-adds those columns in one
+ * migration; otherwise older rows keep their old keys and stop matching.
  */
 export function mailboxKey(email: string): string {
   const parts = addressParts(email);

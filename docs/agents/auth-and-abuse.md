@@ -40,7 +40,15 @@ rules apply here too. Read this before you change sign-in (GitHub, Google, passw
     unchanged. An unconfirmed account is never chosen, an address Google
     did not verify borrows nothing, and no other domain is loosened. The
     per-address sign-in link limits count per inbox (`magicLinkChecks`).
-    GitHub sign-in does not do this yet.
+    GitHub sign-in does not do this yet. Accounts made before the rule
+    are not merged: an inbox with two confirmed accounts always reaches
+    the older one (`accountsAtMailbox` sorts confirmed first, then
+    oldest), and the other is reached only by its exact address. Find
+    them with `select mailbox_key, count(*) from "user" group by 1 having
+    count(*) > 1`. The rule lives twice, `mailboxKey` and the SQL
+    function `mailbox_key` behind the stored columns: changing it means
+    replacing the function and dropping and re-adding those columns in
+    one migration, or older rows keep their old keys.
   - `social-account-linking.test.ts` and `social-sign-in-hardening.test.ts`
     run Better Auth in memory from the start request through the provider
     callback, with the providers' endpoints stubbed (`social-auth-harness.ts`).

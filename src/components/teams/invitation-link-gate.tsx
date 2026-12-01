@@ -65,11 +65,24 @@ function useLinkPreview(invitationId: string, token: string | null, attempt: num
   return preview?.token === token ? preview : null;
 }
 
-function Opening() {
+/**
+ * Shown until the browser has read the link. Without JavaScript nothing
+ * would follow it, so a plain link goes where the page would have sent the
+ * person: sign-in, or their teams.
+ */
+function Opening({ signedIn, signInPath }: { signedIn: boolean; signInPath: string }) {
+  const [fallbackHref, fallbackLabel] = signedIn ? ["/teams", "Open your teams"] : [signInPath, "Sign in to see your invitation"];
   return (
-    <p className="flex items-center gap-2 text-md text-muted-foreground">
-      <IconLoader2 aria-hidden className="size-4 animate-spin" /> Opening your invitation…
-    </p>
+    <>
+      <p className="flex items-center gap-2 text-md text-muted-foreground">
+        <IconLoader2 aria-hidden className="size-4 animate-spin" /> Opening your invitation…
+      </p>
+      <noscript>
+        <p className="mt-3 text-md">
+          <a className="underline underline-offset-4" href={fallbackHref}>{fallbackLabel}</a>
+        </p>
+      </noscript>
+    </>
   );
 }
 
@@ -109,7 +122,7 @@ export function InvitationLinkGate({ invitationId, signedIn, children }: { invit
 
   const view = gateView(token, signedIn, preview);
   const result = preview?.result;
-  let content: React.ReactNode = <Opening />;
+  let content: React.ReactNode = <Opening signedIn={signedIn} signInPath={signInPath} />;
   if (view === "session") content = children;
   else if (view === "dead") content = <DeadLinkState invitationId={invitationId} />;
   else if (result && !result.ok) content = <PreviewError error={result.error} onRetry={reread} />;
