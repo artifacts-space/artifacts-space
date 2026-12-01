@@ -7,6 +7,9 @@
 -- confirm an address without it. Adding a function and a trigger changes no
 -- data and nothing the old code reads; the trigger only acts on a later
 -- confirmation, the moment the old code's own sign-in would confirm too.
+-- No statement may raise on stored data: a failure would undo the
+-- confirmation after Better Auth already deleted the account's logins and
+-- sessions. So `verification` is searched as text, never cast to JSON.
 CREATE OR REPLACE FUNCTION revoke_unproven_access() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -19,7 +22,7 @@ BEGIN
   DELETE FROM mcp_connection WHERE user_id = NEW.id;
   DELETE FROM push_subscription WHERE user_id = NEW.id;
   UPDATE team_invitation SET status = 'canceled' WHERE inviter_id = NEW.id AND status = 'pending';
-  DELETE FROM verification WHERE (CASE WHEN left(value, 1) = '{' AND pg_input_is_valid(value, 'jsonb') THEN value::jsonb ->> 'userId' END) = NEW.id;
+  DELETE FROM verification WHERE strpos(value, '"userId":' || to_json(NEW.id)::text) > 0;
   RETURN NULL;
 END
 $$;

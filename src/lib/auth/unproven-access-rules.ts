@@ -64,8 +64,12 @@ export const revokedOnConfirmation: readonly RevokedGrant[] = [
   },
   {
     column: "verification.value",
-    what: "OAuth authorization codes and pending approvals made for the account (rows whose JSON names it as userId); a row whose value is not JSON is skipped, never an error that blocks the confirmation",
-    statement: "DELETE FROM verification WHERE (CASE WHEN left(value, 1) = '{' AND pg_input_is_valid(value, 'jsonb') THEN value::jsonb ->> 'userId' END) = NEW.id",
+    // A text search, never a JSON cast: it cannot raise, so a value it cannot read never blocks the confirmation (Better
+    // Auth has deleted the logins and sessions by then), and it needs no particular Postgres version. Better Auth writes
+    // these values with JSON.stringify, so the account appears as `"userId":"<id>"`; inside a JSON string a quote is
+    // escaped, so text a person typed cannot match.
+    what: "OAuth authorization codes and pending approvals made for the account (values that name it as userId)",
+    statement: `DELETE FROM verification WHERE strpos(value, '"userId":' || to_json(NEW.id)::text) > 0`,
   },
 ];
 

@@ -71,8 +71,10 @@ describe.runIf(Boolean(databaseUrl))("revoking unproven access with a database",
     const code = JSON.stringify({ type: "authorization_code", userId: id, query: { client_id: clientId } });
     await db.insert(verification).values([
       { id: `${id}-code`, identifier: `${id}-code-hash`, value: code, expiresAt: in1h() },
-      // Not JSON: skipped, never an error that blocks the confirmation.
+      // Not JSON: never an error that blocks the confirmation, and not the account's.
       { id: `${id}-plain`, identifier: `${id}-plain`, value: `{not json ${id}`, expiresAt: in1h() },
+      // A sign-in link whose name was typed to look like the account's code: inside JSON its quotes are escaped.
+      { id: `${id}-typed`, identifier: `${id}-typed`, value: JSON.stringify({ type: "magic-link", email, name: `"userId":"${id}"` }), expiresAt: in1h() },
     ]);
     return { id, email };
   }
@@ -95,11 +97,12 @@ describe.runIf(Boolean(databaseUrl))("revoking unproven access with a database",
       invitation: invite[0]?.status,
       code: await count(db.select().from(verification).where(eq(verification.id, `${id}-code`))),
       notJson: await count(db.select().from(verification).where(eq(verification.id, `${id}-plain`))),
+      typedName: await count(db.select().from(verification).where(eq(verification.id, `${id}-typed`))),
     };
   }
 
-  const allKept = { session: 1, apiToken: 1, agentToken: 1, ownApp: 1, accessToken: 1, refreshToken: 1, consent: 1, mcpConnections: 2, push: 1, invitation: "pending", code: 1, notJson: 1 };
-  const allRevoked = { session: 0, apiToken: 0, agentToken: 0, ownApp: 0, accessToken: 0, refreshToken: 0, consent: 0, mcpConnections: 0, push: 0, invitation: "canceled", code: 0, notJson: 1 };
+  const allKept = { session: 1, apiToken: 1, agentToken: 1, ownApp: 1, accessToken: 1, refreshToken: 1, consent: 1, mcpConnections: 2, push: 1, invitation: "pending", code: 1, notJson: 1, typedName: 1 };
+  const allRevoked = { session: 0, apiToken: 0, agentToken: 0, ownApp: 0, accessToken: 0, refreshToken: 0, consent: 0, mcpConnections: 0, push: 0, invitation: "canceled", code: 0, notJson: 1, typedName: 1 };
 
   afterAll(async () => {
     const db = getDb();

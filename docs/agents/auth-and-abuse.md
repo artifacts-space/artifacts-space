@@ -47,7 +47,10 @@ rules apply here too. Read this before you change sign-in (GitHub, Google, passw
     registered (with every grant through them), OAuth access and refresh
     tokens and approvals, MCP connection records, push subscriptions,
     pending invitations it sent (canceled), and OAuth authorization codes
-    for it in `verification`. The confirming sign-in makes its session
+    for it in `verification`. No statement may raise on stored data: a
+    failure would undo the confirmation after Better Auth already deleted
+    the logins and sessions, so `verification` is searched as text, never
+    cast to JSON. The confirming sign-in makes its session
     after the change, so that one is kept. It is a trigger, not a Better
     Auth hook, because only Postgres sees the old and new value together
     (Better Auth's before hook gets only the changed fields, its after hook
