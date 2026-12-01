@@ -24,7 +24,7 @@ describe.runIf(Boolean(databaseUrl))("mailbox keys with a database", async () =>
   const { getDb } = await import("@/db");
   const { team, teamInvitation, teamMember, user } = await import("@/db/schema");
   const { addressInvitationTo, cancelOlderOpenInvitations, isEmailInTeam, openInvitation } = await import("@/lib/teams/invitation-queries");
-  const { getInvitationForEmail, inviteeNoticeFor } = await import("@/lib/teams/queries");
+  const { getInvitationForEmail, inviteeNoticeFor, listInvitationsForViewer, listPendingInvitationsByTeam } = await import("@/lib/teams/queries");
   const { accountsAtMailbox } = await import("./gmail-mailbox-sign-in");
 
   const tag = randomUUID().slice(0, 8);
@@ -93,6 +93,25 @@ describe.runIf(Boolean(databaseUrl))("mailbox keys with a database", async () =>
       const notice = await inviteeNoticeFor({ id: ab, email: other, emailVerified: true });
       expect(notice.kind === "open" ? notice.invitations.map((row) => row.id) : [], other).not.toContain(id("colleague"));
     }
+  });
+
+  it("should list for Kim's own account, as MCP invitations_list reads it, the invitation sent to another spelling", async () => {
+    const notice = await listInvitationsForViewer(kim);
+    expect(notice.kind === "open" ? notice.invitations.map((row) => row.id) : []).toContain(id("kim"));
+    const colleague = await listInvitationsForViewer(ab);
+    expect(colleague.kind === "open" ? colleague.invitations.map((row) => row.id) : []).not.toContain(id("colleague"));
+  });
+
+  it("should hide an expired invitation from the Members list once a newer one went to another spelling of the inbox", async () => {
+    const lapsed = { ...invite("lapsed", `${kimLocal}+old@gmail.com`, -9), expiresAt: at(-2) };
+    const lapsedElsewhere = { ...invite("lapsed-ab", company.replace("a.b.", "ab+old."), -9), expiresAt: at(-2) };
+    const lapsedOtherInbox = { ...invite("lapsed-gmail", `other.person.${tag}+x@gmail.com`, -9), expiresAt: at(-2) };
+    await getDb().insert(teamInvitation).values([lapsed, lapsedElsewhere, lapsedOtherInbox]);
+    const listed = (await listPendingInvitationsByTeam([teamId])).get(teamId)?.map((row) => row.id) ?? [];
+    await getDb().delete(teamInvitation).where(inArray(teamInvitation.id, [id("lapsed"), id("lapsed-ab"), id("lapsed-gmail")]));
+    expect(listed, "a newer invitation reached Kim's inbox").not.toContain(id("lapsed"));
+    expect(listed, "nothing newer went to that company address").toContain(id("lapsed-ab"));
+    expect(listed, "nothing newer went to that other Gmail inbox, however it is spelled").toContain(id("lapsed-gmail"));
   });
 
   it("should never give another Gmail inbox the invitation", async () => {
