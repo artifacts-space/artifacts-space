@@ -69,6 +69,25 @@ address into the text, and a diagram's address is its whole SVG, which
 broke the diagram and held its source open after Split
 (`e2e/mermaid-views.spec.ts`).
 
+From prosemirror-view 1.43 the library makes mouse selections itself: on
+mousedown it puts the cursor at the text nearest the pointer and drags the
+selection from there, where the browser did it before. On a diagram that
+text is its hidden source, so a click opened the source under the pointer
+instead of the diagram larger. `DiagramPress` (`diagram-press.ts`) hands a
+main-button press on a diagram's pane (`data-diagram-pane`) back to the
+browser, as before 1.43; a new node view that draws something other than
+its own editable text and reacts to clicks needs the same.
+`e2e/markdown-mermaid.spec.ts` checks it. The library also no longer reads a
+DOM selection that a script sets while the editor is not focused and sets
+again, unchanged, just after focus: about 20ms after focus it puts its own
+selection back. Specs therefore select in the editor with the mouse
+(`dragAcross` in `e2e/support/inline-comments.ts`), or focus it before they
+set a selection through the DOM. It counts presses itself too: a second
+press on the same spot within 500ms is a double click that selects a word,
+even with presses outside the editor between them, so a spec that presses
+the editor, leaves, and presses again presses two different places
+(`e2e/artifact-back-db.spec.ts`).
+
 ## Inline comments
 
 A top-level comment on a Markdown artifact can sit on words in the text.
