@@ -10,6 +10,7 @@ import type { CommentView } from "@/lib/comments/views";
 import { indexText, spanOf } from "./dom-text";
 import { InlineCommentCards } from "./inline-comment-cards";
 import { InlineCommentsContext, registerInlineCommentStarter, type InlineComments, type InlineDraft } from "./inline-comments-context";
+import { useCommentShortcut } from "./use-comment-shortcut";
 import { DRAFT_KEY, useLocatedAnchors, type AnchorToLocate } from "./use-located-anchors";
 
 interface InlineCommentsProviderProps {
@@ -94,6 +95,8 @@ export function InlineCommentsProvider({ publicId, kind, canComment, stored = tr
   }, []);
 
   useEffect(() => (enabled ? registerInlineCommentStarter(publicId, startComment) : undefined), [enabled, publicId, startComment]);
+  // ⌘⌥M (Ctrl+Alt+M) on selected words, wherever the Comment button over a selection would show.
+  useCommentShortcut(enabled ? startComment : null);
 
   const value = useMemo<InlineComments>(
     () => ({

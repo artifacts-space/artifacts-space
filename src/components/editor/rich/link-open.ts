@@ -1,6 +1,7 @@
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 
+import { isAppleUserAgent } from "@/lib/apple-platform";
 import { artifactLinkHref } from "@/lib/markdown/link-href";
 
 /**
@@ -19,7 +20,7 @@ export interface ClickKeys {
 }
 
 /** True on Apple systems, where ⌘ is the shortcut key and Ctrl+click is the secondary click. */
-export const applePlatform = typeof navigator !== "undefined" && /Mac|iPhone|iPad/u.test(navigator.userAgent);
+export const applePlatform = typeof navigator !== "undefined" && isAppleUserAgent(navigator.userAgent);
 
 /**
  * True when a click on a link in the editor opens it: ⌘-click on Apple
