@@ -400,6 +400,13 @@
       "when": 1796080675252,
       "tag": "0056_mailbox_key",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796172091427,
+      "tag": "0057_keep_artifacts_findable",
+      "breakpoints": true
     }
   ]
 }

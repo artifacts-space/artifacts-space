@@ -14,8 +14,9 @@ import { getDb } from "@/db";
  *   private) that has a person in it.
  * People are users with no agent row. Agents never sign in to the web app.
  * A `team` artifact with no team is listed too even when its author can
- * still see it: that is the row a team deletion leaves without the
- * hand-back (AGENTS.md, "When an author and a home come apart").
+ * still see it: that is the row a team deletion would leave without the
+ * hand-back, which a trigger now makes (drizzle/0057_keep_artifacts_findable.sql;
+ * docs/agents/workspaces-and-teams.md, "When an author and a home come apart").
  *
  * Every column is qualified with an alias of its own, so the correlated
  * subqueries cannot fall into the single-table tripwire (AGENTS.md).

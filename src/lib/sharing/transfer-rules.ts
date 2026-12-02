@@ -35,7 +35,10 @@ export function pickTransferOwner(members: readonly TransferMember[]): string | 
  * Who will take over `departingUserId`'s artifacts in the team once they
  * leave or are removed: pickTransferOwner over the members who stay, which
  * is the set reconcileTeamArtifacts reads after the departure. The leave and
- * remove confirms name this person before anything happens.
+ * remove confirms name this person before anything happens. Its SQL twin,
+ * team_heir (drizzle/0057_keep_artifacts_findable.sql), picks the heir when
+ * an account or team row is deleted; team-heir.db.test.ts keeps them equal,
+ * so change both together.
  */
 export function heirAfterLeaving(members: readonly TransferMember[], departingUserId: string): string | null {
   return pickTransferOwner(members.filter((member) => member.userId !== departingUserId));

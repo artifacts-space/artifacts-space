@@ -80,16 +80,44 @@ public artifact approved by the personal team stays Personal.
 Decided by the owner on 18 Nov 2026 (#219). "Their artifacts in a team" are
 the rows `homeInTeamCondition` (`src/lib/sharing/transfer.ts`) matches: the
 team is the home (any visibility but private) and the person is the author.
-These four outcomes are the rule; whoever builds account deletion or team
-deletion builds to them.
+These four outcomes are the rule. Rules 1 and 4 are held by the database
+itself (`drizzle/0057_keep_artifacts_findable.sql`): a trigger runs on every
+delete of a `user` or `team` row, from any code, so a deletion path built
+later cannot skip them.
 
-1. **An account is deleted:** its artifacts whose home is a team go to that
-   team first, by the same rule as leaving (2), before any of the account's
-   rows are deleted. `artifact.user_id` cascades on delete, so deleting a
-   user row today deletes those artifacts with it: an account deletion path
-   MUST run the hand-over (`reconcileTeamArtifacts` for each of its shared
-   teams, after its memberships are gone) before it deletes the user. The
-   rule says nothing about the account's own Personal artifacts.
+1. **An account is deleted:** its artifacts whose home is a shared team go
+   to that team first, by the same rule as leaving (2), before the account's
+   rows are deleted (`user_hand_over_before_delete`, a BEFORE DELETE
+   trigger on `user`; `artifact.user_id` still cascades for everything
+   else). The new owner is `team_heir`, the SQL twin of `heirAfterLeaving`
+   (`team-heir.db.test.ts` holds them equal). The level and team stay;
+   "Show in search engines" turns off, as in a hand-over. The person is not
+   kept as first author: the account and its name are gone
+   (`original_author_id` sets null), and an earlier first author stays. The
+   agents the person added go to the heir of each agent's team with their
+   tokens revoked, as `reconcileTeamAgents` does on leaving, so their
+   private work stays findable. The account's own Personal artifacts go
+   with it. The trigger first locks each shared team the account is in, has
+   artifacts in, or added an agent to (in id order, as
+   `team_member_keeps_an_owner` does), so two owners deleted at once, or a
+   deletion beside an owner change, take turns and the second reads the
+   heir from what the first left (`home-after-deletion-race.db.test.ts`).
+   - **Nobody to take them** (the person is the team's only owner and
+     admin, or its only member): the delete is refused with
+     `restrict_violation` (SQLSTATE 23001) and the words "A team always
+     keeps at least one owner.", which `actionErrorMessage` already shows,
+     as the last owner may not leave (`leaveProblem`). A shared team always
+     keeps an owner (`team_member_keeps_an_owner`, 0035), which would refuse
+     this account's deletion later in the same statement anyway; this
+     refusal comes first, before any row moves. Deleting the artifacts
+     would lose the team's work, and handing them to a plain member would
+     make an owner nobody chose. An account deletion path first makes
+     someone else an owner, or deletes the team (4 returns its artifacts to
+     their authors, then the account's go with it). The same refusal holds
+     for an agent the person added to such a team.
+   - A deletion path should still run the leave flow first (memberships,
+     then `reconcileAfterDeparture`), so the app's caches and notices
+     follow; the trigger is the floor, not the flow.
 2. **Leaving a team, or being removed:** the team's longest-standing owner
    takes the person's artifacts there, with the person kept as the first
    author (`reconcileTeamArtifacts`, run after every departure by
@@ -109,20 +137,48 @@ deletion builds to them.
    confirm stays. The remove confirm tells the owner or admin what becomes
    of the member's artifacts and asks under its own kind
    (`removeMemberWithArtifacts`). Being removed sends no notification today.
-4. **A team is deleted:** each artifact whose home is the team returns to
-   its author's Personal workspace as private. `artifact.team_id` is set to
-   null on team delete while `visibility` stays `team`, so a team deletion
-   path MUST first make each such artifact private (through the sharing
-   service, as a move to Personal does) before it deletes the team. Team
-   deletion is off today (`disableOrganizationDeletion`).
+4. **A team is deleted:** each artifact whose team it was (any level,
+   including a link or public one it approved, and one whose author left
+   without the hand-over) returns to its author's Personal workspace as
+   private (`team_return_artifacts_before_delete`, a BEFORE DELETE trigger
+   on `team`): `team_id` null, `visibility` private, no approved version,
+   "Show in search engines" off; comments setting and tags kept, as a move
+   to Personal keeps them. Its pages go offline. The team's projects are
+   deleted with it (`project.team_id` cascades), so these artifacts have no
+   project; nothing recreates them in Personal, where the project limits
+   and names are the person's own to choose. Pending requests for the team
+   go with it (`sharing_request.team_id` cascades).
+   - **The team's agents** end with it (`agent.team_id` cascades; the user
+     rows stay). Their tokens are revoked, so no token outlives its agent
+     and acts as a person, and their artifacts go to the person who added
+     each agent, else the team's heir, private, with the agent kept as first
+     author (as `removeAgent` hands them to a keeper). With nobody to take
+     them the delete is refused (`restrict_violation`). A team deletion
+     path should remove the agents with `removeAgent` first, which also
+     deletes their user rows.
+   - **A personal team** follows the same rule: the link and public
+     artifacts it approved turn private. Only an account deletion would
+     delete one.
+   - There is no team deletion in the product: Better Auth's is off
+     (`disableOrganizationDeletion`) and no screen offers it, so nothing
+     warns before it today. Whoever builds it says first, in its confirm,
+     that every artifact goes back to its author as private and its pages
+     go offline.
 
 No code deletes a person's account or a team today. Removing an agent
 (`removeAgent` in `src/lib/agents/service.ts`) is the one path that deletes
-a user row, and it hands over first. The safety net is
-`listUnfindableArtifacts` (`src/lib/sharing/unfindable.ts`): artifacts no
-signed-in person can find in a workspace, or a `team` artifact with no team.
-`unfindable.db.test.ts` runs it in the CI **Database tests** job and expects
-none; `departure.db.test.ts` runs the preview, the move, and the hand-over.
+a user row, and it hands over first, so the trigger finds nothing to move.
+The triggers also run when a test deletes rows: delete a test's teams
+before its people (or its artifacts first), or a person who is a team's
+only owner is refused. The safety net is `listUnfindableArtifacts`
+(`src/lib/sharing/unfindable.ts`): artifacts no signed-in person can find
+in a workspace, or a `team` artifact with no team. `unfindable.db.test.ts`
+runs it in the CI **Database tests** job and expects none;
+`departure.db.test.ts` runs the preview, the move, and the hand-over; and
+`home-after-deletion.db.test.ts` runs each case (leave, remove, account
+deleted, team deleted, and the refusal) by deleting the rows directly, then
+expects none, that a deleted account leaves the team's artifact in place,
+and that a returned artifact is readable by its author only.
 `e2e/team-leave.spec.ts` runs both dialogs on `/dev/team` (`?leaving=<n>`,
 `?move=wait|refuse`), whose leave actions are an in-memory stand-in
 (`src/components/dev/fixture-leave.tsx`).
