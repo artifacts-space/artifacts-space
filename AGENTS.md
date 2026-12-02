@@ -314,6 +314,10 @@ foreground) plus a wide, soft shadow that is felt, never seen as an outline.
   `drizzle/` has a journal entry. A migration that is safe anyway starts with
   `-- migration-guard: allow <reason>`. Never edit an applied migration.
 - Keep test rows' emails under `@example.com` and delete them afterwards.
+- Deleting a `user` or `team` row runs triggers that hand its artifacts
+  over or return them to their authors, and refuse when nobody can take
+  them: see docs/agents/workspaces-and-teams.md, "When an author and a
+  home come apart".
 - `.env.local` names the shared database, and three guards keep local tools
   off it (`src/lib/db/database-url-rules.ts`, tested in its `.test.ts`):
   - `drizzle.config.ts` reads `.env.local` but lets a URL set for the run
