@@ -1,12 +1,30 @@
 import { describe, expect, it } from "vitest";
 
-import { choiceOutcome, defaultTeamId, outcomeText, ruleTeamFor, selectedTeamLabel, shareChoiceBasis, teamsFor, undoApplies } from "./share-options";
+import { choiceOutcome, defaultTeamId, linkReachNote, outcomeText, ruleTeamFor, selectedTeamLabel, shareChoiceBasis, teamsFor, undoApplies } from "./share-options";
 import type { ShareTeam } from "./share-teams-context";
 import { defaultActor } from "@/lib/teams/capability-rules";
 
 const personal: ShareTeam = { id: "p", slug: "me", name: "Me", personal: true, role: "owner", ...defaultActor("owner"), teamSharingNeedsApproval: false };
 const strict: ShareTeam = { id: "s", slug: "strict", name: "Strict", personal: false, role: "member", ...defaultActor("member"), teamSharingNeedsApproval: true };
 const teams = [personal, strict];
+
+describe("linkReachNote", () => {
+  it("should say only the viewer opens the link when the artifact is private", () => {
+    expect(linkReachNote("private", null)).toBe("Only you can open this link. Share the artifact to let others open it.");
+  });
+
+  it("should name the team whose members open the link when the artifact is shared with a team", () => {
+    expect(linkReachNote("team", "Strict")).toBe("Only members of Strict can open this link.");
+  });
+
+  it("should still limit the link to a team when the team's name is not known", () => {
+    expect(linkReachNote("team", null)).toBe("Only members of its team can open this link.");
+  });
+
+  it.each(["link", "public"] as const)("should add no caution when the artifact is shared by %s", (visibility) => {
+    expect(linkReachNote(visibility, "Strict")).toBeNull();
+  });
+});
 
 describe("teamsFor", () => {
   it("should offer only shared teams for team sharing", () => {

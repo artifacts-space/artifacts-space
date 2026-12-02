@@ -27,7 +27,7 @@ const moveToTeam = (page: Page) => rowMenu(page).getByRole("menuitem", { name: /
 /** Opens the row's menu. Retried: on a phone the link scrolls the editor into view after load, which can swallow the first press. */
 async function openRowMenu(page: Page, title: string) {
   await expect(async () => {
-    await row(page, title).getByRole("button", { name: "Move", exact: true }).click();
+    await row(page, title).getByRole("button", { name: "Options", exact: true }).click();
     await expect(rowMenu(page)).toBeVisible({ timeout: 1_000 });
   }).toPass();
 }
@@ -129,7 +129,7 @@ test("should move an artifact from its row's menu with the keyboard only", async
   test.skip(isMobile, "Phones have no keyboard; the tap path is the first test.");
   await page.goto("/dev/workspace?scopes=1");
   await expect(allCount(page)).toContainText("39");
-  const trigger = row(page, "Note 3").getByRole("button", { name: "Move", exact: true });
+  const trigger = row(page, "Note 3").getByRole("button", { name: "Options", exact: true });
   await expect(trigger).toHaveAccessibleDescription("Note 3");
   await trigger.focus();
   await page.keyboard.press("Enter");
@@ -182,7 +182,9 @@ test.describe("accessibility", () => {
     await openPlaces(page, "Note 3");
     // The places menu sits inside the row's menu in the tree, named by its trigger.
     await expect(rowMenu(page)).toMatchAriaSnapshot(`
-      - menu "Move":
+      - menu "Options":
+        - menuitem "Copy link"
+        - separator
         - group "Move to project":
           - menuitem "Design"
           - menuitem "Research"

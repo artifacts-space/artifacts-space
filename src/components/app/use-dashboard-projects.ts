@@ -24,6 +24,7 @@ interface DashboardProjectsOptions {
   tagFilter: readonly string[];
   listPath: string;
   viewerId: string;
+  origin: string;
 }
 
 /**
@@ -31,7 +32,7 @@ interface DashboardProjectsOptions {
  * (the filter select follows), dragging cards (fine pointers only, never on
  * touch screens), and moving cards from their menu.
  */
-export function useDashboardProjects({ artifacts, setArtifacts, rows, facets, api, teams, scopeTeam, tagFilter, listPath, viewerId }: DashboardProjectsOptions) {
+export function useDashboardProjects({ artifacts, setArtifacts, rows, facets, api, teams, scopeTeam, tagFilter, listPath, viewerId, origin }: DashboardProjectsOptions) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -59,6 +60,7 @@ export function useDashboardProjects({ artifacts, setArtifacts, rows, facets, ap
     onMove: projects.move,
     targetFor: projects.targetFor,
     onDragChange: setDraggingId,
+    origin,
   };
 
   return { projects, moves, dragging: draggingId !== null, blockedKeys, filterBy, dropped };

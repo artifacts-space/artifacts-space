@@ -153,6 +153,11 @@ export function shownPiece(value: string): string {
   return cleaned.length > SHOWN_CHARS ? `${cleaned.slice(0, SHOWN_CHARS)}…` : cleaned;
 }
 
+/** An artifact's link on the site at `origin`: the one address every control that copies or shows it gives out. */
+export function artifactLinkUrl(origin: string, publicId: string): string {
+  return `${origin}/artifact/${encodeURIComponent(publicId)}`;
+}
+
 /** What an artifact's link looks like on this deployment, for refusals and tool descriptions. */
 export function artifactLinkShape(origin: string): string {
   return `${origin}/artifact/<22 characters>`;

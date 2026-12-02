@@ -275,7 +275,7 @@ export function Dashboard({ initialArtifacts, origin, viewerId, teams, scopeTeam
   const { hidden: sidebarHidden, hide: hideSidebar, visibility } = useSidebarToggle(shellRef, sidebarRef);
   const fresh = useNewArtifact({ setArtifacts, setSelectedId: pick, clearFilters });
   useLinkLeavesNewArtifact(opened, fresh.leave);
-  const sidebar = useDashboardProjects({ artifacts, setArtifacts, rows: projectRows, facets, api: projectsApi, teams, scopeTeam, tagFilter, listPath, viewerId });
+  const sidebar = useDashboardProjects({ artifacts, setArtifacts, rows: projectRows, facets, api: projectsApi, teams, scopeTeam, tagFilter, listPath, viewerId, origin });
   const entryKeys = useMemo(() => sidebar.projects.entries.map((entry) => entry.key), [sidebar.projects.entries]);
   const { counts, partial, filtered, groups, narrowed } = useWorkspaceList({ artifacts, filters: listFilters, projectFilter, tagFilter, teamId: scopeTeamId, teams, viewerId, entryKeys, totals: facets });
 

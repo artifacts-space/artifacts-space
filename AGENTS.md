@@ -443,8 +443,16 @@ page host and page files are in their own guides (see Topic guides).
   `save-status.tsx`); it copied the internal id until 17 Nov 2026, and an
   agent handed that value could open nothing with it. Every control that
   copies an artifact's link is named "Copy link" (`COPY_LINK_LABEL`): the
-  meta line, the Share banner and dialog, and both More menus. Do not add
-  a "Copy id" for an artifact.
+  meta line, the Share banner and dialog, both More menus, and a sidebar
+  row's menu. The Share dialog holds the link at every level, private
+  included (the owner, 2 Dec 2026: "we need an easier way to grab the
+  share link"), and under it says who it opens for while that is not
+  everyone who has it (`linkReachNote` in
+  `src/components/app/share-options.ts`), read from the saved level, never
+  the one picked in the dialog. A row's menu copies the same link as the
+  rest, built on the site's origin (`artifactLinkUrl` in
+  `src/lib/artifact-ref/rules.ts`), never on the browser's, and its toast
+  carries the same words. Do not add a "Copy id" for an artifact.
   - Every MCP tool takes "which artifact" through one field
     (`artifactRefField` in `src/lib/mcp/artifact-ref-field.ts`): the id, or
     the artifact's link on this deployment in any form the app gives out
