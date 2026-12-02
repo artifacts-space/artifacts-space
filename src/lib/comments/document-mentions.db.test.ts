@@ -254,15 +254,21 @@ describe.runIf(Boolean(databaseUrl))("mentions in a document's own text", async 
     const draft = await makeDoc("# Draft\n", { visibility: "private", comments: "off" });
     const writer = (await loadActors([ids.writer])).get(ids.writer);
     if (!writer) throw new Error("The writer is gone.");
-    expect((await documentMentionDirectory(draft, writer)).candidates.map((candidate) => candidate.handle)).toEqual([handle("ada"), handle("claude"), handle("helper"), handle("pia")]);
+    // The list offers nobody and says the draft is private; handles typed in full are still held for the sharing.
+    expect(await documentMentionDirectory(draft, writer)).toMatchObject({ candidates: [], isPrivate: true });
 
     await save(draft, `For @${handle("ada")} and @${handle("pia")}.\n`);
     expect(await mentionsOf(draft.id)).toEqual([]);
     // While it is private nobody can say which team it will be shared in, so both may still hear.
     expect(await documentMentionReport(draft.id, ids.writer)).toEqual({ reaches: [], onceTheyCanRead: [handle("ada"), handle("pia")], notNotified: [] });
 
-    await getDb().update(artifact).set({ visibility: "team" }).where(eq(artifact.id, draft.id));
+    const [shared] = await getDb().update(artifact).set({ visibility: "team" }).where(eq(artifact.id, draft.id)).returning();
+    if (!shared) throw new Error("The draft is gone.");
     await deliverDocumentMentionsAfterSharing(draft.id);
+    // Shared inside the crew, the list offers the crew and no longer calls it private.
+    const afterSharing = await documentMentionDirectory(shared, writer);
+    expect(afterSharing.candidates.map((candidate) => candidate.handle)).toEqual([handle("ada"), handle("claude"), handle("helper")]);
+    expect(afterSharing.isPrivate).toBeUndefined();
 
     // Shared inside the crew: its member hears, the teammate from the press team does not, and the report says so from then on.
     expect(await mentionsOf(draft.id)).toEqual([{ recipientId: ids.ada, actorId: ids.writer, readAt: null }]);
@@ -342,14 +348,14 @@ describe.runIf(Boolean(databaseUrl))("mentions in a document's own text", async 
     expect((await mentionsOf(doc.id))[0]?.readAt).not.toBeNull();
   });
 
-  it("should offer the writer their teammates and agents to mention, a private draft's too, and never an outsider or themselves", async () => {
-    const draft = await makeDoc("# Draft\n", { visibility: "private", teamId: null, comments: "off" });
+  it("should offer the writer their teammates and agents from every team on an artifact whose home is Personal, and never an outsider or themselves", async () => {
+    // Public through the writer's personal team: no team holds its mentions.
+    const doc = await makeDoc("# Notes\n", { teamId: ids.own, visibility: "public" });
     const writer = (await loadActors([ids.writer])).get(ids.writer);
     if (!writer) throw new Error("The writer is gone.");
 
-    const directory = await documentMentionDirectory(draft, writer);
+    const directory = await documentMentionDirectory(doc, writer);
 
-    // A private draft's home is Personal: every teammate, from both teams.
     expect(directory.candidates.map((candidate) => [candidate.handle, candidate.kind, candidate.name])).toEqual([
       [handle("ada"), "person", "Ada"],
       [handle("claude"), "agent", "Claude"],
@@ -357,6 +363,31 @@ describe.runIf(Boolean(databaseUrl))("mentions in a document's own text", async 
       [handle("pia"), "person", "Pia"],
     ]);
     expect(directory.self?.handle).toBe(handle("writer"));
+    expect(directory.isPrivate).toBeUndefined();
+  });
+
+  it("should offer nobody from the writer's teams on a private artifact and say it is private, whether or not its row names a team", async () => {
+    const writer = (await loadActors([ids.writer])).get(ids.writer);
+    if (!writer) throw new Error("The writer is gone.");
+
+    for (const teamId of [null, ids.crew, ids.own]) {
+      const draft = await makeDoc("# Draft\n", { visibility: "private", teamId, comments: "off" });
+      const directory = await documentMentionDirectory(draft, writer);
+      expect(directory.candidates, `team ${String(teamId)}`).toEqual([]);
+      expect(directory.isPrivate).toBe(true);
+      expect(directory.self?.handle).toBe(handle("writer"));
+    }
+  });
+
+  it("should still offer a private artifact's author to someone who writes in it for them", async () => {
+    const writer = (await loadActors([ids.writer])).get(ids.writer);
+    if (!writer) throw new Error("The writer is gone.");
+    const draft = await makeDoc("# Draft\n", { userId: ids.pia, visibility: "private", teamId: null, comments: "off" });
+
+    const directory = await documentMentionDirectory(draft, writer);
+
+    expect(directory.candidates.map((candidate) => candidate.handle)).toEqual([handle("pia")]);
+    expect(directory.isPrivate).toBe(true);
   });
 
   it("should offer only the members of the team an artifact is shared in, and never the writer's teammates from another team", async () => {

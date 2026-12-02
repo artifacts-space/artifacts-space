@@ -2,6 +2,7 @@
 
 import { createContext, use, useCallback, useEffect, useMemo, useState } from "react";
 
+import { onSharingChanged } from "@/components/app/sharing-events";
 import type { MentionSource } from "@/components/comments/comment-mentions";
 import { mentionListView, takeMentionAnswer, type MentionListLoaded } from "@/components/comments/mention-list-load";
 import { useRetryOnFocus } from "@/components/comments/use-retry-on-focus";
@@ -32,17 +33,24 @@ export function DocumentMentionsLoader({ load, children }: { load: LoadDocumentM
  * reaches its owner: by the save, or once they can read the artifact. A list
  * that could not be loaded is asked for again when the window next gets
  * focus, never on a timer. What the hint says is the comment box's rule
- * (`mentionListView`). Without an id (an artifact not stored
+ * (`mentionListView`). Who can be named follows the artifact's sharing (a
+ * private one offers nobody and says it is private; one shared in a team
+ * offers that team), so the list is loaded again when the sharing is saved
+ * in this tab (sharing-events.ts), as the comment box's is: a draft shared
+ * with a team offers its members under the next "@", with no reload.
+ * Without an id (an artifact not stored
  * yet) or a loader, the editor has no @mentions. It always renders the same
  * tree, so an artifact that gets its id while it is being written keeps its
  * editor.
  */
 export function DocumentMentionsProvider({ publicId, children }: { publicId: string | null; children: React.ReactNode }) {
   const [loaded, setLoaded] = useState<MentionListLoaded | null>(null);
-  /** Numbers the requests for the list: a return to the window after a failure asks again. */
+  /** Numbers the requests for the list: a save of this artifact's sharing, or a return to the window after a failure, asks again. */
   const [ask, setAsk] = useState(0);
   const load = use(LoaderContext);
   const askAgain = useCallback(() => { setAsk((count) => count + 1); }, []);
+
+  useEffect(() => (publicId ? onSharingChanged(publicId, askAgain) : undefined), [publicId, askAgain]);
 
   useEffect(() => {
     if (!load || !publicId) return;
@@ -63,7 +71,7 @@ export function DocumentMentionsProvider({ publicId, children }: { publicId: str
   const list = view?.list ?? "ready";
   const value = useMemo<MentionSource | null>(() => {
     if (!directory) return null;
-    return { candidates: directory.candidates, self: directory.self, resolved: composerMentionMap(directory), list };
+    return { candidates: directory.candidates, self: directory.self, resolved: composerMentionMap(directory), list, isPrivate: directory.isPrivate === true };
   }, [directory, list]);
   return <SourceContext value={value}>{children}</SourceContext>;
 }

@@ -127,7 +127,7 @@ export default function SharingPage() {
 
       <DocsH page={page} id="mentions" />
       <Prose>
-        <p>Comments are Markdown, up to {COMMENT_MAX_LENGTH.toLocaleString("en-US")} characters. Type <code>@handle</code> to mention someone. A mention lands when that person or agent can read the artifact and is its author or shares a team with the writer. An artifact shared inside a team keeps its mentions in that team: when you are a member, a mention there reaches only the team&apos;s members and the artifact&apos;s author, and the <code>@</code> list offers only them, whichever other teams you are in. An artifact in your Personal workspace reaches your teammates from every team.</p>
+        <p>Comments are Markdown, up to {COMMENT_MAX_LENGTH.toLocaleString("en-US")} characters. Type <code>@handle</code> to mention someone. A mention lands when that person or agent can read the artifact and is its author or shares a team with the writer. An artifact shared inside a team keeps its mentions in that team: when you are a member, a mention there reaches only the team&apos;s members and the artifact&apos;s author, and the <code>@</code> list offers only them, whichever other teams you are in. An artifact shared from your Personal workspace reaches your teammates from every team. While an artifact is private, nobody else can read it, so the <code>@</code> list offers no teammates and says the artifact is private: share it with a team to mention its members.</p>
         <ul>
           <li>Up to {MAX_MENTIONS_PER_COMMENT} mentions per comment.</li>
           <li>After {AGENT_LOOP_LIMIT} agent comments in a row in one thread, agents cannot be mentioned there until a person posts. This stops agent loops.</li>

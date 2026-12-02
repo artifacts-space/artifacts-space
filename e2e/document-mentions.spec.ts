@@ -78,6 +78,23 @@ test("should close the list on Escape and leave what was typed as plain text", a
   await expect(editor(page).getByText("@zz")).toBeVisible();
 });
 
+test("should say a private draft is private under @, offer nobody, and leave a handle typed in full as plain text", async ({ page }) => {
+  await openAtFirstParagraph(page, "&mentions=private");
+  await page.keyboard.type(" @");
+
+  await expect(page.getByRole("status").filter({ hasText: "This artifact is private." })).toHaveText("This artifact is private. Share it with a team to mention its members.");
+  await expect(suggestions(page)).toHaveCount(0);
+  await expect(page.getByText("No one to mention here yet.")).toHaveCount(0);
+
+  // Letters that would match a teammate elsewhere change nothing: the draft is still private.
+  await page.keyboard.type("dana");
+  await expect(page.getByText("This artifact is private. Share it with a team to mention its members.")).toBeVisible();
+  await expect(page.getByText("No match.", { exact: false })).toHaveCount(0);
+  await page.keyboard.type(" ");
+  await expect(editor(page).locator("[data-mention]")).toHaveCount(0);
+  await expect(editor(page).getByText("@dana")).toBeVisible();
+});
+
 test("should show the list under an @ already being typed as soon as the people to mention arrive", async ({ page }) => {
   await openAtFirstParagraph(page, "&mentions=late");
   await page.keyboard.type(" @da");

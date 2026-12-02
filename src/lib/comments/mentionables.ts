@@ -19,8 +19,15 @@ import { threadMutedAgentIds, type Thread } from "./thread";
  * in. The query is scoped to that one team, so MAX_MENTIONABLES caps one
  * team's size there. Asked of every team and filtered after, the cap could
  * fill with other teams' members and leave the artifact's own team short.
+ *
+ * None for a private artifact (the owner, 2 Dec 2026: the "@" of a private
+ * draft "should have message like this artifact is private"): it is shared
+ * inside no team, so the lists offer nobody from the writer's teams and the
+ * hint says it is private (privateNote). Only its author stays to mention,
+ * for someone who writes in it for them.
  */
 async function teammateIds(writerId: string, artifact: ArtifactMetaRecord) {
+  if (artifact.visibility === "private") return [];
   const [writerTeams, teamIsShared] = await Promise.all([listTeamIdsForUser(writerId), namesSharedTeam(artifact)]);
   const teamIds = [...writerTeams];
   const held = mentionTeamOf(artifact, teamIsShared, new Set(teamIds));
@@ -61,9 +68,14 @@ function selfMentionable(thread: Thread): Mentionable | null {
   return actor.handle ? { userId: actor.userId, handle: actor.handle, name: actor.name, kind: actor.kind } : null;
 }
 
+/** `isPrivate` for a directory, set only while the artifact is private. */
+function privateNote(artifact: ArtifactMetaRecord): { isPrivate?: true } {
+  return artifact.visibility === "private" ? { isPrivate: true } : {};
+}
+
 /** What the composer needs to suggest and highlight mentions: reachable people and agents, and the actor. */
 export async function mentionDirectory(thread: Thread): Promise<MentionDirectory> {
-  return { candidates: await listMentionables(thread), self: selfMentionable(thread) };
+  return { candidates: await listMentionables(thread), self: selfMentionable(thread), ...privateNote(thread.artifact) };
 }
 
 /**
@@ -92,8 +104,11 @@ export async function resolvedMentions(commentIds: string[]): Promise<Map<string
  * Who the writer can name in a document's own text, for the editor's
  * suggestions and chips: the artifact's author and the writer's teammates,
  * without muted agents. Unlike a comment's list, someone who cannot read the
- * artifact yet is kept: a mention in a draft reaches them once it is shared
- * with them (document-mentions.ts). Names come only for teammates.
+ * artifact yet is kept: a mention on an artifact shared in a team reaches a
+ * member once they can read it (document-mentions.ts). A private artifact
+ * offers none of the writer's teammates and says so (`isPrivate`); a handle
+ * typed in full there still reaches its owner once the artifact is shared
+ * with them. Names come only for teammates.
  */
 export async function documentMentionDirectory(artifact: ArtifactMetaRecord, writer: Actor): Promise<MentionDirectory> {
   const [teammates, threadMutes] = await Promise.all([teammateIds(writer.userId, artifact), threadMutedAgentIds(artifact.id)]);
@@ -105,7 +120,7 @@ export async function documentMentionDirectory(artifact: ArtifactMetaRecord, wri
   const candidates = nameable
     .flatMap((fact) => (fact.userId ? [{ userId: fact.userId, handle: fact.handle, name: names.get(fact.userId) ?? "", kind: fact.kind }] : []))
     .sort((a, b) => a.handle.localeCompare(b.handle));
-  return { candidates, self: writer.handle ? { userId: writer.userId, handle: writer.handle, name: writer.name, kind: writer.kind } : null };
+  return { candidates, self: writer.handle ? { userId: writer.userId, handle: writer.handle, name: writer.name, kind: writer.kind } : null, ...privateNote(artifact) };
 }
 
 /**

@@ -20,13 +20,15 @@ interface MentionablesValue {
   resolved: ReadonlyMap<string, MentionKind>;
   /** Whether the newest list is here, on its way, or could not be loaded: the hint under "@" says which. */
   list: MentionListState;
+  /** The artifact is private: the hint under "@" says so. */
+  isPrivate: boolean;
 }
 
 /** How the list of people to mention is fetched: the server action, or an in-memory one on dev fixtures. */
 export type LoadMentionables = (publicId: string) => Promise<ActionResult<MentionDirectory>>;
 
 /** Outside a provider nothing is loading and nobody can be mentioned. */
-const MentionablesContext = createContext<MentionablesValue>({ candidates: [], self: null, resolved: new Map(), list: "ready" });
+const MentionablesContext = createContext<MentionablesValue>({ candidates: [], self: null, resolved: new Map(), list: "ready", isPrivate: false });
 const LoaderContext = createContext<LoadMentionables>(loadMentionablesAction);
 
 /** Swaps how mentionables load for everything inside, as ThreadApi does for comments (dev fixtures run without a database). */
@@ -74,7 +76,7 @@ export function MentionablesProvider({ publicId, children }: { publicId: string;
   const view = mentionListView(loaded, publicId, ask);
   useRetryOnFocus(view.failed, askAgain);
   const { directory, list } = view;
-  const value = useMemo(() => ({ candidates: directory.candidates, self: directory.self, resolved: composerMentionMap(directory), list }), [directory, list]);
+  const value = useMemo(() => ({ candidates: directory.candidates, self: directory.self, resolved: composerMentionMap(directory), list, isPrivate: directory.isPrivate === true }), [directory, list]);
   return <MentionablesContext value={value}>{children}</MentionablesContext>;
 }
 

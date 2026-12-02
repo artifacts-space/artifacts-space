@@ -10,10 +10,10 @@ import type { MentionListState } from "./mention-list-load";
 export const mentionPopoverClass = "z-50 max-w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md";
 
 /** Why no suggestion shows for the "@" being typed, so the writer is never left guessing. */
-export function MentionHint({ query, self, hasCandidates, list = "ready" }: { query: string; self: Mentionable | null; hasCandidates: boolean; list?: MentionListState }) {
+export function MentionHint({ query, self, hasCandidates, list = "ready", isPrivate = false }: { query: string; self: Mentionable | null; hasCandidates: boolean; list?: MentionListState; isPrivate?: boolean }) {
   return (
     <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
-      {hintMessage(self !== null && query.length > 0 && self.handle.startsWith(query), hasCandidates, list)}
+      {hintMessage({ isSelf: self !== null && query.length > 0 && self.handle.startsWith(query), hasCandidates, list, isPrivate })}
     </p>
   );
 }
@@ -24,10 +24,19 @@ export const MENTIONS_LOADING = "Loading the people you can mention…";
 /** The list could not be loaded: nothing is known about who can be mentioned, so the hint claims nothing about it. */
 export const MENTIONS_UNAVAILABLE = "The list of people to mention could not be loaded. A handle typed in full still reaches its owner once they can read this artifact.";
 
-function hintMessage(isSelf: boolean, hasCandidates: boolean, list: MentionListState): string {
+/** The artifact is private: nobody on the writer's teams can read it, so the hint says what to do, not that nobody matches. */
+export const MENTIONS_PRIVATE = "This artifact is private. Share it with a team to mention its members.";
+
+/**
+ * What the hint says. Said of a list that is known: while the list loads or
+ * could not be loaded, the artifact may have been shared since, so the hint
+ * does not call it private.
+ */
+export function hintMessage({ isSelf, hasCandidates, list, isPrivate }: { isSelf: boolean; hasCandidates: boolean; list: MentionListState; isPrivate: boolean }): string {
   if (isSelf) return "That is you. Mentioning yourself notifies no one.";
   if (list === "loading") return MENTIONS_LOADING;
   if (list === "unavailable") return MENTIONS_UNAVAILABLE;
+  if (isPrivate) return MENTIONS_PRIVATE;
   return hasCandidates ? "No match. You can mention this artifact's author and your teammates." : "No one to mention here yet. You can mention this artifact's author and your teammates.";
 }
 
