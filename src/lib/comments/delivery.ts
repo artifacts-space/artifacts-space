@@ -53,7 +53,7 @@ function unknownHandle(handle: string): MentionCandidate {
  * shared inside it. No query for a private artifact or one that names no
  * team: nothing holds its mentions (mentionTeamOf).
  */
-async function namesSharedTeam(artifact: ArtifactMetaRecord): Promise<boolean> {
+export async function namesSharedTeam(artifact: ArtifactMetaRecord): Promise<boolean> {
   if (artifact.visibility === "private" || artifact.teamId === null) return false;
   const [row] = await getDb().select({ personal: team.personal }).from(team).where(eq(team.id, artifact.teamId)).limit(1);
   return row?.personal === false;

@@ -45,5 +45,13 @@ export const INBOX_CONTEXT_COMMENTS = 5;
 export const MAX_DOCUMENT_HANDLES = 50;
 export const MAX_MENTIONS_PER_SAVE = 5;
 
+/**
+ * The most team members one `@` list is built from: enough for any real
+ * team, and it keeps one huge team from bloating the list. Where a team
+ * holds an artifact's mentions the list asks for that team alone, so the
+ * cap is that team's size (teammateIds in mentionables.ts).
+ */
+export const MAX_MENTIONABLES = 500;
+
 /** The most of a document's text inbox_list returns around a mention, in characters. */
 export const MENTION_BLOCK_MAX = 2_000;

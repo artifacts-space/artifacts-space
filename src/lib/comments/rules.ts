@@ -121,6 +121,13 @@ export type MentionRefusal = "not_visible" | "other_team" | "cannot_see" | "mute
  * (its home is Personal), and for a writer who is not in the team: someone
  * outside it never reaches its members by the team, only their own
  * teammates who can read the artifact, as before.
+ *
+ * Private is null on purpose, also for a row that still names a shared
+ * team: the rule follows the artifact's home (homeTeamOf in
+ * home-move-rules.ts), and a private artifact is shared inside no team.
+ * The sharing service clears the team when it makes one private. A draft
+ * is not yet anyone's, so its writer may name any teammate; who hears is
+ * decided when it is shared, by the team it is shared in then.
  */
 export function mentionTeamOf(artifact: { visibility: string; teamId: string | null }, teamIsShared: boolean, writerTeams: ReadonlySet<string>): string | null {
   if (artifact.visibility === "private" || artifact.teamId === null || !teamIsShared) return null;

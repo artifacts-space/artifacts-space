@@ -249,6 +249,30 @@ describe.runIf(Boolean(databaseUrl))("mentions in a document's own text", async 
     expect(sendMentionEmail).not.toHaveBeenCalled();
   });
 
+  it("should leave a private draft outside the team rule though its row names a team, and hold it to the team once it is shared inside it", async () => {
+    // Private, with the crew still named on the row: its home is Personal, so the rule waits for the sharing.
+    const draft = await makeDoc("# Draft\n", { visibility: "private", comments: "off" });
+    const writer = (await loadActors([ids.writer])).get(ids.writer);
+    if (!writer) throw new Error("The writer is gone.");
+    expect((await documentMentionDirectory(draft, writer)).candidates.map((candidate) => candidate.handle)).toEqual([handle("ada"), handle("claude"), handle("helper"), handle("pia")]);
+
+    await save(draft, `For @${handle("ada")} and @${handle("pia")}.\n`);
+    expect(await mentionsOf(draft.id)).toEqual([]);
+    // While it is private nobody can say which team it will be shared in, so both may still hear.
+    expect(await documentMentionReport(draft.id, ids.writer)).toEqual({ reaches: [], onceTheyCanRead: [handle("ada"), handle("pia")], notNotified: [] });
+
+    await getDb().update(artifact).set({ visibility: "team" }).where(eq(artifact.id, draft.id));
+    await deliverDocumentMentionsAfterSharing(draft.id);
+
+    // Shared inside the crew: its member hears, the teammate from the press team does not, and the report says so from then on.
+    expect(await mentionsOf(draft.id)).toEqual([{ recipientId: ids.ada, actorId: ids.writer, readAt: null }]);
+    expect(await documentMentionReport(draft.id, ids.writer)).toEqual({
+      reaches: [handle("ada")],
+      onceTheyCanRead: [],
+      notNotified: [{ handle: handle("pia"), message: expect.stringContaining("not in the team this artifact is shared in") as unknown }],
+    });
+  });
+
   it("should still tell a teammate from any team about an artifact whose home is Personal, once they can read it", async () => {
     // Public through the writer's personal team: no team holds its mentions.
     const doc = await makeDoc("# Notes\n", { teamId: ids.own, visibility: "public" });

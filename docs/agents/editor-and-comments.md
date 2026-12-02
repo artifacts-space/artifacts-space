@@ -196,6 +196,18 @@ Markdown an agent reads agrees with the page. Every save of content
     team's artifact. `applyDecision` still calls
     `notifyDocumentMentionsAfterSharing`; leave it, it costs one query and
     stays right if the rule widens.
+  - A private artifact is outside the rule on purpose, also while its row
+    still names a shared team: the rule follows the artifact's home, and a
+    private one is shared inside no team. Its `@` lists offer every
+    teammate, and a save reports them under `onceTheyCanRead`. When it is
+    shared inside a team, the team it is shared in then decides: a teammate
+    from another team is not told, and the report names them under
+    `notNotified` from then on. Do not key the rule off `teamId` alone.
+  - Both `@` lists ask for the members of the team that holds the mentions
+    alone (`teammateIds` in `mentionables.ts`), so `MAX_MENTIONABLES`
+    (`config.ts`) caps that one team. Asked of every team and filtered
+    after, the cap could fill with other teams' members and leave the
+    artifact's own team short; `mentionables-cap.db.test.ts` holds it.
   - `document-mentions.db.test.ts` and `agent-mentions.db.test.ts` hold it
     with two shared teams: each has a test that fails when a teammate from
     the other team is offered or told.
