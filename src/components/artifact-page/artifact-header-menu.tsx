@@ -7,6 +7,7 @@ import { COPY_LINK_LABEL } from "@/components/copy-button";
 import { HarnessMenu } from "@/components/harness/harness-menu";
 import type { HarnessControl } from "@/components/harness/use-artifact-harness";
 import { VersionHistory } from "@/components/history/version-history";
+import { ThemeMenu } from "@/components/theme-menu";
 import { Button } from "@/components/ui/button";
 import { useCopyToClipboard } from "@/components/use-copy-to-clipboard";
 import {
@@ -136,7 +137,7 @@ function CopyLinkItem() {
   return <DropdownMenuItem onClick={copyLink} className="py-2"><IconLink /> {COPY_LINK_LABEL}</DropdownMenuItem>;
 }
 
-/** The page header's "⋯": why a change is not saved (and Try again after a failed save), Copy link, Full width (not for a CSV), History, View source, Attach file (where the format keeps attachments), and Made with. Disabled until the editor is ready. */
+/** The page header's "⋯": why a change is not saved (and Try again after a failed save), Copy link, Full width (not for a CSV), History, View source, Attach file (where the format keeps attachments), Made with, and Theme (System, Light, or Dark, the same choice as the footer's switch). Disabled until the editor is ready. */
 function MoreMenu({ chrome, onHistory, theme, widthSetting, csvDownload }: MoreMenuProps) {
   // Menus open in a layer above the page, so the popup takes the artifact theme's colors itself, like the header around its button.
   const popup = themeChromeProps(theme ?? siteDefaultTheme());
@@ -154,6 +155,9 @@ function MoreMenu({ chrome, onHistory, theme, widthSetting, csvDownload }: MoreM
         <SourceItem source={chrome?.source} />
         <AttachItem attach={chrome?.attach} />
         <HarnessItem control={chrome?.harness} />
+        {/* The reader's own light or dark choice, apart from the artifact's settings above. */}
+        <DropdownMenuSeparator />
+        <ThemeMenu />
       </DropdownMenuContent>
     </DropdownMenu>
   );

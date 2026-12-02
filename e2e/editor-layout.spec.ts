@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { expectNoAxeViolations } from "./support/a11y";
 import { expect, test } from "./support/test";
 
 /** Autosave waits a second after the last change and sends at most one save every 2 seconds (autosave-rules.ts), so "Saved" can take a little over that. */
@@ -139,6 +140,56 @@ test("should copy the page's own address, without its query or fragment, from Co
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toBe(await page.evaluate(() => `${window.location.origin}${window.location.pathname}`));
   expect(copied).not.toMatch(/[?#]/);
+});
+
+test("should switch between System, Light, and Dark from Theme in the header's More menu, with a click or the keyboard", async ({ page }) => {
+  await openFixture(page, "markdown");
+  const html = page.locator("html");
+  const menu = page.getByRole("menu").filter({ has: page.getByRole("menuitem", { name: "Copy link" }) });
+  const choices = page.getByRole("menu").filter({ has: page.getByRole("menuitemradio", { name: "System" }) });
+
+  // A click: Theme is the last item, and its submenu holds the three choices with System chosen.
+  await moreActions(page).click();
+  await expect(menu.getByRole("menuitem").last()).toHaveAccessibleName(/^Theme ?: System$/);
+  await menu.getByRole("menuitem", { name: /^Theme\b/ }).click();
+  await expect(choices).toMatchAriaSnapshot(`
+    - menu:
+      - group:
+        - menuitemradio "System" [checked]
+        - menuitemradio "Light"
+        - menuitemradio "Dark"
+  `);
+  await expectNoAxeViolations(menu);
+  await expectNoAxeViolations(choices);
+  await choices.getByRole("menuitemradio", { name: "Dark" }).click();
+  await expect(html).toHaveClass(/\bdark\b/);
+  // The menu stays open, so the page is seen to change, and the choice is stored where the footer's switch reads it.
+  await expect(choices.getByRole("menuitemradio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
+  expect(await page.evaluate(() => window.localStorage.getItem("theme"))).toBe("dark");
+  await expectNoAxeViolations(choices);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+
+  // The keyboard: End reaches Theme, Right opens it, the arrows move, Enter chooses, and Escape steps back out to the button.
+  await moreActions(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(menu.getByRole("menuitem", { name: "Copy link" })).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(menu.getByRole("menuitem", { name: /^Theme ?: Dark$/ })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(choices.getByRole("menuitemradio", { name: "System" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(choices.getByRole("menuitemradio", { name: "Light" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(html).toHaveClass(/\blight\b/);
+  await expect(html).not.toHaveClass(/\bdark\b/);
+  await page.keyboard.press("Escape");
+  await expect(choices).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: /^Theme ?: Light$/ })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(moreActions(page)).toBeFocused();
 });
 
 test("should open the History dialog from the header's More menu, with a click or the keyboard", async ({ page }) => {

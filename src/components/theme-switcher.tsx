@@ -10,10 +10,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { isThemeChoice, toThemeChoice, type ThemeChoice } from "@/lib/theme-choice";
 import { cn } from "@/lib/utils";
 
-const options: readonly { value: ThemeChoice; label: string; Icon: Icon }[] = [
-  { value: "system", label: "System theme", Icon: IconDeviceDesktop },
-  { value: "light", label: "Light theme", Icon: IconSun },
-  { value: "dark", label: "Dark theme", Icon: IconMoon },
+/**
+ * The theme choices as controls draw them. `label` names a choice that
+ * stands alone as an icon; `name` is the word for it under a "Theme" heading.
+ */
+export const themeOptions: readonly { value: ThemeChoice; name: string; label: string; Icon: Icon }[] = [
+  { value: "system", name: "System", label: "System theme", Icon: IconDeviceDesktop },
+  { value: "light", name: "Light", label: "Light theme", Icon: IconSun },
+  { value: "dark", name: "Dark", label: "Dark theme", Icon: IconMoon },
 ];
 
 const frameClass = "inline-flex shrink-0 items-center gap-0.5 rounded-lg border bg-background p-0.5";
@@ -31,7 +35,7 @@ function useMounted() {
 function ThemeSwitcherPlaceholder({ className }: { className?: string | undefined }) {
   return (
     <div aria-hidden="true" className={cn(frameClass, className)} data-theme-switcher="placeholder">
-      {options.map(({ value, Icon }) => (
+      {themeOptions.map(({ value, Icon }) => (
         <span key={value} className={optionClass}><Icon /></span>
       ))}
     </div>
@@ -57,7 +61,7 @@ export function ThemeSwitcher({ className }: { className?: string }) {
       className={cn(frameClass, className)}
       data-theme-switcher=""
     >
-      {options.map(({ value, label, Icon }) => (
+      {themeOptions.map(({ value, label, Icon }) => (
         <Tooltip key={value}>
           <TooltipTrigger
             render={
