@@ -103,12 +103,13 @@ export function ConsentForm({ oauthQuery, clientName, clientUri, identityNote, r
         </p>
       ) : null}
 
+      {/* Approve sits on the right, where the site's dialogs put the action that goes ahead (the owner, 2 Dec 2026). */}
       <div className="mt-6 flex gap-2">
-        <Button size="lg" className="flex-1" disabled={pending !== null} onClick={() => void decide(true)}>
-          {pending === "approve" ? <IconLoader2 className="animate-spin" /> : null} Approve
-        </Button>
         <Button size="lg" variant="outline" className="flex-1" disabled={pending !== null} onClick={() => void decide(false)}>
           {pending === "deny" ? <IconLoader2 className="animate-spin" /> : null} Deny
+        </Button>
+        <Button size="lg" className="flex-1" disabled={pending !== null} onClick={() => void decide(true)}>
+          {pending === "approve" ? <IconLoader2 className="animate-spin" /> : null} Approve
         </Button>
       </div>
       <p className="mt-4 text-sm leading-5 text-muted-foreground">

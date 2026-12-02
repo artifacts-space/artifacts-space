@@ -109,6 +109,12 @@ test("should ask an MCP app's person to confirm the address instead of approving
   await page.goto(`/api/auth/oauth2/authorize?${authorize.toString()}`);
   await page.waitForURL(/\/oauth\/consent/);
   await expect(page.getByRole("heading", { name: `Connect ${clientName}` })).toBeVisible();
+  // Approve is on the right of Deny, on one row.
+  const approve = await page.getByRole("button", { name: "Approve" }).boundingBox();
+  const deny = await page.getByRole("button", { name: "Deny" }).boundingBox();
+  if (!approve || !deny) throw new Error("The consent buttons are not on screen.");
+  expect(approve.x, "Approve starts where Deny ends").toBeGreaterThanOrEqual(deny.x + deny.width);
+  expect(approve.y).toBe(deny.y);
   await page.getByRole("button", { name: "Approve" }).click();
   const returned = new URL((await callback).url());
   expect(returned.searchParams.get("state")).toBe("confirm-state");
