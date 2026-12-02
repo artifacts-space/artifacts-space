@@ -19,6 +19,10 @@ const loadFixturePeople: LoadDocumentMentionables = () =>
     },
   });
 
+/** A private draft, as the server answers it: nobody from the writer's teams, and the note that it is private. */
+const loadPrivateDraft: LoadDocumentMentionables = () =>
+  Promise.resolve({ success: true as const, data: { candidates: [], self: { userId: "fixture-viewer", handle: "viewer", name: "Fixture Viewer", kind: "person" as const }, isPrivate: true } });
+
 /** The same list, held until the page hears FIXTURE_MENTIONS_ARRIVE: a slow network, on the test's word. */
 const loadFixturePeopleLate: LoadDocumentMentionables = async (publicId) => {
   await new Promise<void>((resolve) => { window.addEventListener(FIXTURE_MENTIONS_ARRIVE, () => { resolve(); }, { once: true }); });
@@ -35,9 +39,9 @@ if (typeof window !== "undefined") window.addEventListener(FIXTURE_MENTIONS_ARRI
  */
 const failToLoad: LoadDocumentMentionables = (publicId) => (networkBack ? loadFixturePeople(publicId) : Promise.resolve({ success: false as const, error: "Suggestions could not be loaded." }));
 
-const loaders = { on: loadFixturePeople, late: loadFixturePeopleLate, fail: failToLoad } satisfies Record<string, LoadDocumentMentionables>;
+const loaders = { on: loadFixturePeople, late: loadFixturePeopleLate, fail: failToLoad, private: loadPrivateDraft } satisfies Record<string, LoadDocumentMentionables>;
 
-/** How the fixture's list behaves: there at once, held until the test lets it arrive, or failing until the test says the network is back. */
+/** How the fixture's list behaves: there at once, held until the test lets it arrive, failing until the test says the network is back, or a private draft's. */
 export type FixtureMentions = keyof typeof loaders;
 
 /**

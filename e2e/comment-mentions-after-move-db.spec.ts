@@ -5,10 +5,11 @@ import { closeInboxDb, giveHandle } from "./support/inbox-db";
 import { addTestMember, cleanUp, createTestArtifact, createTestTeam, createTestUser, deleteTestTeams, localDatabaseEnabled, localDatabaseSkipReason, readyDevUser, sharingOf } from "./support/local-db";
 
 /**
- * Who "@" offers in a comment after the artifact's sharing changed in the
- * same tab, against a real database. A private artifact's comments reach
- * only its author, so the list starts empty; once the author moves the
- * artifact to a team, the comment box lists the teammates without a reload.
+ * Who "@" offers in a comment, and in the document's own text, after the
+ * artifact's sharing changed in the same tab, against a real database. A
+ * private artifact reaches only its author, so the list is empty and says
+ * the artifact is private; once the author moves the artifact to a team,
+ * the comment box and the document list the teammates without a reload.
  * Needs dev sign-in and a local throwaway database (support/local-db.ts);
  * skipped otherwise. The same reload runs in CI on a fixture
  * (artifact-page-share.spec.ts).
@@ -71,9 +72,9 @@ test("should list teammates under @ on the artifact page after the artifact move
   await page.goto(`/artifact/${publicId}`);
   const thread = page.getByRole("region", { name: "Comments" });
   const box = thread.getByRole("textbox", { name: "Write a comment" });
-  // While it is private nobody else can read it, so nobody can be mentioned.
+  // While it is private nobody else can read it: the hint says so.
   await typeInBox(page, box, "Ask @");
-  await expect(page.getByText("No one to mention here yet.", { exact: false })).toBeVisible();
+  await expect(page.getByText("This artifact is private. Share it with a team to mention its members.")).toBeVisible();
   await page.keyboard.press("Escape");
 
   await page.getByRole("banner").getByRole("button", { name: "Private. Share settings" }).click();
@@ -95,7 +96,7 @@ test("should list teammates under @ in the workspace's Comments dialog after the
   await page.getByRole("button", { name: "Comments", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: `Comments on ${title}` });
   await typeInBox(page, dialog.getByRole("textbox", { name: "Write a comment" }), "Ask @");
-  await expect(page.getByText("No one to mention here yet.", { exact: false })).toBeVisible();
+  await expect(page.getByText("This artifact is private. Share it with a team to mention its members.")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
@@ -108,5 +109,30 @@ test("should list teammates under @ in the workspace's Comments dialog after the
 
   await page.getByRole("button", { name: "Comments", exact: true }).click();
   await typeInBox(page, dialog.getByRole("textbox", { name: "Write a comment" }), "Ask @mate");
+  await expect(suggestions(page).getByRole("option", { name: new RegExp(`@${handle}`) }), "the teammate is offered without a reload").toBeVisible();
+});
+
+test("should say a private draft is private under @ in the document, and offer the team's members there once it is moved to the team, without a reload", async ({ page }, testInfo) => {
+  const title = `Mention in draft ${testInfo.project.name}`;
+  const { publicId, handle, team } = await seed(page, title);
+
+  await page.goto(`/artifact/${publicId}`);
+  const body = page.getByRole("textbox", { name: "Artifact content" });
+  await body.getByText("Launch plan.").click();
+  await page.keyboard.press("End");
+  // The teammate is in a team with the writer, and is not offered: nobody on that team can read the draft.
+  await page.keyboard.type(" Over to @mate");
+  await expect(page.getByText("This artifact is private. Share it with a team to mention its members.")).toBeVisible();
+  await expect(suggestions(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("banner").getByRole("button", { name: "Private. Share settings" }).click();
+  await moveToTeam(page, title, team.id);
+  await expect(page.getByRole("banner").getByRole("button", { name: "Team. Share settings" })).toBeVisible();
+
+  // A new "@": Escape keeps the one it closed shut.
+  await body.getByText("Launch plan.").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" or @mate");
   await expect(suggestions(page).getByRole("option", { name: new RegExp(`@${handle}`) }), "the teammate is offered without a reload").toBeVisible();
 });

@@ -78,8 +78,8 @@ test("should offer the team's people under @ in a comment after the move, withou
   await box.click();
   await expect(box, "the rich box took over").toHaveAttribute("contenteditable", "true");
   await page.keyboard.type("Ask @");
-  // While it is private nobody else can read it, so there is nobody to mention.
-  await expect(page.getByText("No one to mention here yet.", { exact: false })).toBeVisible();
+  // While it is private nobody else can read it: the hint says so, and what to do.
+  await expect(page.getByText("This artifact is private. Share it with a team to mention its members.")).toBeVisible();
   await page.keyboard.press("Escape");
 
   await header(page).getByRole("button", { name: "Private. Share settings" }).click();
@@ -98,7 +98,7 @@ test("should offer the team's people under @ in a comment after the move, withou
   await page.keyboard.press("Enter");
   await expect(box.locator("[data-mention=leah]"), "a mention that reaches someone shows as a chip").toHaveText("@leah");
 
-  // Private again, and nobody can be mentioned again.
+  // Private again, and the hint says so again.
   await header(page).getByRole("button", { name: "Team. Share settings" }).click();
   const reopened = page.getByRole("dialog", { name: "Share “Launch checklist”" });
   await reopened.getByRole("radio", { name: /^Private/ }).click();
@@ -107,7 +107,7 @@ test("should offer the team's people under @ in a comment after the move, withou
   await box.click();
   await page.keyboard.press("End");
   await page.keyboard.type("and @da");
-  await expect(page.getByText("No one to mention here yet.", { exact: false })).toBeVisible();
+  await expect(page.getByText("This artifact is private. Share it with a team to mention its members.")).toBeVisible();
   await expect(suggestions).toHaveCount(0);
 });
 
@@ -134,7 +134,8 @@ async function commentBox(page: Page) {
   return box;
 }
 
-const nobodyHint = "No one to mention here yet.";
+/** What "@" says on a private artifact. It is said only of a list that is known. */
+const privateHint = "This artifact is private. Share it with a team to mention its members.";
 const loadingHint = "Loading the people you can mention…";
 const unavailableHint = "The list of people to mention could not be loaded. A handle typed in full still reaches its owner once they can read this artifact.";
 
@@ -143,7 +144,7 @@ test("should say the list is loading, not that nobody can be mentioned, while it
   const box = await commentBox(page);
   const suggestions = page.getByRole("listbox", { name: "Mention suggestions" });
   await page.keyboard.type("Ask @");
-  await expect(page.getByText(nobodyHint, { exact: false })).toBeVisible();
+  await expect(page.getByText(privateHint)).toBeVisible();
   await page.keyboard.press("Escape");
 
   // The new list is slow to come: the private artifact's empty list is still in hand, and says nothing about the team.
@@ -153,7 +154,7 @@ test("should say the list is loading, not that nobody can be mentioned, while it
   await page.keyboard.press("End");
   await page.keyboard.type(" or @le");
   await expect(page.getByText(loadingHint)).toBeVisible();
-  await expect(page.getByText(nobodyHint, { exact: false })).toHaveCount(0);
+  await expect(page.getByText(privateHint)).toHaveCount(0);
 
   // No further key: the list replaces the hint as soon as it arrives.
   await mentionsNetwork(page, "ok");
@@ -178,16 +179,16 @@ test("should keep the list in hand and say it could not be loaded when loading i
   await page.keyboard.type(" @le");
   await expect(suggestions.getByRole("option")).toHaveText([/@leah/]);
   await page.keyboard.press("Escape");
-  // What matches nothing is not called "no match" or "nobody": the newest list is not known.
+  // What matches nothing is not called "no match" or "private": the newest list is not known.
   await page.keyboard.type(" @zz");
   await expect(page.getByText(unavailableHint)).toBeVisible();
-  await expect(page.getByText(nobodyHint, { exact: false })).toHaveCount(0);
+  await expect(page.getByText(privateHint)).toHaveCount(0);
   await expect(page.getByText("No match.", { exact: false })).toHaveCount(0);
 
   // The network is back, and coming back to the window asks again: the private artifact's list shows under the same "@".
   await mentionsNetwork(page, "ok");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.getByText(nobodyHint, { exact: false })).toBeVisible();
+  await expect(page.getByText(privateHint)).toBeVisible();
   await expect(page.getByText(unavailableHint)).toHaveCount(0);
 });
 

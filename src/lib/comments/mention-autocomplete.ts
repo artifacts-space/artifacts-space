@@ -93,6 +93,12 @@ export interface MentionDirectory {
   candidates: Mentionable[];
   /** The viewer, when they have a handle. Never suggested, but highlighted. */
   self: Mentionable | null;
+  /**
+   * True while the artifact is private: nobody on the viewer's teams can read
+   * it, so the list offers none of them, and the hint under "@" says it is
+   * private. Left out otherwise.
+   */
+  isPrivate?: boolean;
 }
 
 /**

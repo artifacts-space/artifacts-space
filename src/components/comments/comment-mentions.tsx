@@ -25,6 +25,8 @@ export interface MentionSource {
   resolved: ReadonlyMap<string, MentionKind>;
   /** Whether the list is here, on its way, or could not be loaded ("ready" when left out): the hint says which. */
   list?: MentionListState;
+  /** The artifact is private (the list's `isPrivate`): the hint says so. */
+  isPrivate?: boolean;
 }
 
 const suggestionKey = new PluginKey("commentMention");
@@ -44,6 +46,7 @@ interface MentionMenuProps {
   self: Mentionable | null;
   hasCandidates: boolean;
   list: MentionListState;
+  isPrivate: boolean;
   command: (item: Mentionable) => void;
   onActive: (index: number) => void;
   ref?: React.Ref<MentionMenuHandle>;
@@ -66,7 +69,7 @@ function picks(event: KeyboardEvent): boolean {
  * Escape closes (the plugin does that). Focus stays in the box. When nothing
  * matches, a short hint says why, and Enter goes on to the text.
  */
-function MentionMenu({ listId, items, query, self, hasCandidates, list, command, onActive, ref }: MentionMenuProps) {
+function MentionMenu({ listId, items, query, self, hasCandidates, list, isPrivate, command, onActive, ref }: MentionMenuProps) {
   const [active, setActive] = useState(0);
   const [itemsSeen, setItemsSeen] = useState(items);
   if (itemsSeen !== items) {
@@ -96,7 +99,7 @@ function MentionMenu({ listId, items, query, self, hasCandidates, list, command,
     },
   }), [active, command, items]);
 
-  if (items.length === 0) return <MentionHint query={query} self={self} hasCandidates={hasCandidates} list={list} />;
+  if (items.length === 0) return <MentionHint query={query} self={self} hasCandidates={hasCandidates} list={list} isPrivate={isPrivate} />;
   return <MentionSuggestionList id={listId} options={items} activeIndex={active} optionId={(index) => `${listId}-${String(index)}`} onPick={command} onHover={setActive} />;
 }
 
@@ -142,10 +145,11 @@ function renderMentionMenu(source: () => MentionSource, listId: string, onOpen: 
   let unmount: (() => void) | null = null;
   let shown: MentionProps | null = null;
   const propsFor = (props: MentionProps): MentionMenuProps => {
-    const { self, candidates, list = "ready" } = source();
+    const { self, candidates, list = "ready", isPrivate = false } = source();
     return {
       listId,
       list,
+      isPrivate,
       // Matched here, not taken from the plugin: its items are from when the query last changed.
       items: matchMentionables(candidates, props.query),
       query: props.query,

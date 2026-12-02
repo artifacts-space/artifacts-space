@@ -30,7 +30,7 @@ function isFixtureKind(value: unknown): value is EditorFixtureKind {
  */
 function mentionsMode(value: unknown): FixtureMentions | null {
   if (value === "1") return "on";
-  return value === "late" || value === "fail" ? value : null;
+  return value === "late" || value === "fail" || value === "private" ? value : null;
 }
 
 function FixtureFrame({ mentions, pageHost, children }: { mentions: FixtureMentions | null; pageHost: boolean; children: React.ReactNode }) {

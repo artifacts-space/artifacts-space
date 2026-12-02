@@ -72,7 +72,7 @@ const fixtureSelf = { userId: "fixture-dev", handle: "dev", name: "Dev", kind: "
  * people once it is shared through a team.
  */
 function mentionablesFor(artifact: ArtifactDto): MentionDirectory {
-  if (artifact.visibility === "private") return { candidates: [], self: fixtureSelf };
+  if (artifact.visibility === "private") return { candidates: [], self: fixtureSelf, isPrivate: true };
   return {
     candidates: [
       { userId: "fixture-dana", handle: "dana", name: "Dana Reyes", kind: "person" },

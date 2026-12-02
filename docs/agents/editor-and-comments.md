@@ -198,11 +198,29 @@ Markdown an agent reads agrees with the page. Every save of content
     stays right if the rule widens.
   - A private artifact is outside the rule on purpose, also while its row
     still names a shared team: the rule follows the artifact's home, and a
-    private one is shared inside no team. Its `@` lists offer every
-    teammate, and a save reports them under `onceTheyCanRead`. When it is
-    shared inside a team, the team it is shared in then decides: a teammate
-    from another team is not told, and the report names them under
-    `notNotified` from then on. Do not key the rule off `teamId` alone.
+    private one is shared inside no team. Do not key the rule off `teamId`
+    alone.
+  - On a private artifact both `@` lists offer nobody from the writer's
+    teams and say why (the owner, 2 Dec 2026: the "@" of a private draft
+    "should have message like this artifact is private"): `teammateIds`
+    returns none, the directory carries `isPrivate`, and the hint is
+    `MENTIONS_PRIVATE` ("This artifact is private. Share it with a team to
+    mention its members."). Only the artifact's author stays to mention,
+    for someone who writes in it for them. The hint is said only of a list
+    that answered the newest request (`hintMessage`): while it loads or
+    failed, the artifact may have been shared since. Never go back to
+    listing every team's members there.
+  - Delivery did not change with the list: a handle typed in full in a
+    private draft, or saved by an agent, is still reported under
+    `onceTheyCanRead`. When the draft is shared inside a team, that team
+    decides: a teammate from another team is not told, and the report names
+    them under `notNotified` from then on.
+  - Both lists load again when the artifact's sharing is saved in the tab
+    (`onSharingChanged`), the document's as the comment box's, so a draft
+    moved to a team offers its members under the next "@" with no reload.
+    `e2e/comment-mentions-after-move-db.spec.ts` holds both against a
+    database; `document-mentions.spec.ts` (`?mentions=private`) and
+    `artifact-page-share.spec.ts` hold the hint in CI.
   - Both `@` lists ask for the members of the team that holds the mentions
     alone (`teammateIds` in `mentionables.ts`), so `MAX_MENTIONABLES`
     (`config.ts`) caps that one team. Asked of every team and filtered

@@ -321,6 +321,18 @@ describe.runIf(Boolean(databaseUrl))("agents mentioning teammates over MCP", asy
     expect(offered).toEqual(expect.arrayContaining([handle("ada"), handle("dee")]));
   });
 
+  it("should tell the comment box that a private artifact is private and offer nobody, and stop saying so once it is shared in a team", async () => {
+    // Private with its comments on, as a new artifact is: its author can write notes on it.
+    const doc = await ownerDoc({ visibility: "private", teamId: null, comments: "team" });
+
+    expect(await mentionDirectory(await requireThread(ids.owner, doc.publicId))).toMatchObject({ candidates: [], isPrivate: true });
+
+    await getDb().update(artifact).set({ visibility: "team", teamId: ids.crew, comments: "team" }).where(eq(artifact.id, doc.id));
+    const shared = await mentionDirectory(await requireThread(ids.owner, doc.publicId));
+    expect(shared.candidates.map((candidate) => candidate.handle)).toContain(handle("ada"));
+    expect(shared.isPrivate).toBeUndefined();
+  });
+
   it("should never notify a muted agent, and never let an added agent's document save notify an agent", async () => {
     const doc = await ownerDoc();
     const { call } = await connect(ids.bot);
