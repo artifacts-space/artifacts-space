@@ -6,19 +6,27 @@ import type { ArtifactMetaRecord } from "@/lib/artifact-columns";
 import type { Actor } from "@/lib/agents/identity";
 import { listTeamIdsForUser } from "@/lib/teams/queries";
 
-import { mentionFacts } from "./delivery";
+import { MAX_MENTIONABLES } from "./config";
+import { mentionFacts, namesSharedTeam } from "./delivery";
 import type { Mentionable, MentionDirectory } from "./mention-autocomplete";
 import type { ResolvedMention } from "./mentions";
-import { mentionRefusal } from "./rules";
+import { mentionRefusal, mentionTeamOf } from "./rules";
 import { threadMutedAgentIds, type Thread } from "./thread";
 
-/** Enough for any real team; keeps one huge team from bloating the thread. */
-const MAX_MENTIONABLES = 500;
-
-async function teammateIds(writerId: string) {
-  const teamIds = [...(await listTeamIdsForUser(writerId))];
-  if (teamIds.length === 0) return [];
-  const rows = await getDb().select({ userId: teamMember.userId }).from(teamMember).where(inArray(teamMember.teamId, teamIds)).limit(MAX_MENTIONABLES);
+/**
+ * The users the rule then decides on: the members of the team that holds
+ * the artifact's mentions (mentionTeamOf), else of every team the writer is
+ * in. The query is scoped to that one team, so MAX_MENTIONABLES caps one
+ * team's size there. Asked of every team and filtered after, the cap could
+ * fill with other teams' members and leave the artifact's own team short.
+ */
+async function teammateIds(writerId: string, artifact: ArtifactMetaRecord) {
+  const [writerTeams, teamIsShared] = await Promise.all([listTeamIdsForUser(writerId), namesSharedTeam(artifact)]);
+  const teamIds = [...writerTeams];
+  const held = mentionTeamOf(artifact, teamIsShared, new Set(teamIds));
+  const from = held ? [held] : teamIds;
+  if (from.length === 0) return [];
+  const rows = await getDb().select({ userId: teamMember.userId }).from(teamMember).where(inArray(teamMember.teamId, from)).limit(MAX_MENTIONABLES);
   return rows.map((row) => row.userId);
 }
 
@@ -36,7 +44,7 @@ async function namesById(ids: string[]) {
  */
 export async function listMentionables(thread: Thread): Promise<Mentionable[]> {
   const writerId = thread.actor.userId;
-  const [teammates, threadMutes] = await Promise.all([teammateIds(writerId), threadMutedAgentIds(thread.artifact.id)]);
+  const [teammates, threadMutes] = await Promise.all([teammateIds(writerId, thread.artifact), threadMutedAgentIds(thread.artifact.id)]);
   const ids = [...new Set([thread.artifact.userId, ...teammates])].filter((id) => id !== writerId);
   const facts = await mentionFacts(ids, thread.artifact, writerId, threadMutes);
   const reachable = facts.filter((fact) => mentionRefusal(fact, false) === null);
@@ -88,7 +96,7 @@ export async function resolvedMentions(commentIds: string[]): Promise<Map<string
  * with them (document-mentions.ts). Names come only for teammates.
  */
 export async function documentMentionDirectory(artifact: ArtifactMetaRecord, writer: Actor): Promise<MentionDirectory> {
-  const [teammates, threadMutes] = await Promise.all([teammateIds(writer.userId), threadMutedAgentIds(artifact.id)]);
+  const [teammates, threadMutes] = await Promise.all([teammateIds(writer.userId, artifact), threadMutedAgentIds(artifact.id)]);
   const ids = [...new Set([artifact.userId, ...teammates])].filter((id) => id !== writer.userId);
   const facts = await mentionFacts(ids, artifact, writer.userId, threadMutes, "document");
   // The save's own rule (document-mentions.ts), except that reading the artifact is not required yet.

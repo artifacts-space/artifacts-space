@@ -76,12 +76,14 @@ describe.runIf(Boolean(databaseUrl))("agents mentioning teammates over MCP", asy
   const { generatePublicId } = await import("@/lib/public-id");
   const { decideSharingRequest } = await import("@/lib/sharing/service");
   const { registerAllTools } = await import("./register-tools");
+  const { mentionDirectory } = await import("@/lib/comments/mentionables");
+  const { requireThread } = await import("@/lib/comments/thread");
 
   const tag = randomUUID().slice(0, 8);
   const id = (name: string) => `agentmention-${tag}-${name}`;
   const handle = (name: string) => `${name}-${tag}`;
-  const ids = { owner: id("owner"), ada: id("ada"), bot: id("bot"), helper: id("helper"), quiet: id("quiet"), outsider: id("outsider"), crew: id("crew"), press: id("press"), home: id("home") };
-  const people = [ids.owner, ids.ada, ids.bot, ids.helper, ids.quiet, ids.outsider];
+  const ids = { owner: id("owner"), ada: id("ada"), bot: id("bot"), helper: id("helper"), quiet: id("quiet"), outsider: id("outsider"), dee: id("dee"), crew: id("crew"), press: id("press"), desk: id("desk"), home: id("home") };
+  const people = [ids.owner, ids.ada, ids.bot, ids.helper, ids.quiet, ids.outsider, ids.dee];
   const clients: Client[] = [];
 
   async function connect(userId: string, access: "full" | "read" = "full") {
@@ -130,14 +132,17 @@ describe.runIf(Boolean(databaseUrl))("agents mentioning teammates over MCP", asy
       { id: ids.owner, name: "Owner Person", email: `${ids.owner}@example.com`, username: handle("owner"), usernameConfirmed: true },
       { id: ids.ada, name: "Ada Lovelace", email: `${ids.ada}@example.com`, username: handle("ada"), usernameConfirmed: true },
       { id: ids.outsider, name: "Olga Outside", email: `${ids.outsider}@example.com`, username: handle("outsider"), usernameConfirmed: true },
+      { id: ids.dee, name: "Dee Desk", email: `${ids.dee}@example.com`, username: handle("dee"), usernameConfirmed: true },
       { id: ids.bot, name: "Bot", email: `agent-${ids.bot}@agents.artifacts.invalid`, username: handle("bot"), usernameConfirmed: true },
       { id: ids.helper, name: "Helper", email: `agent-${ids.helper}@agents.artifacts.invalid`, username: handle("helper"), usernameConfirmed: true },
       { id: ids.quiet, name: "Quiet", email: `agent-${ids.quiet}@agents.artifacts.invalid`, username: handle("quiet"), usernameConfirmed: true },
     ]);
     // The crew is the shared team; the press team is the outsider's alone; home is the owner's personal team.
+    // The desk is a second shared team of the owner's, with Dee: the owner's teammate, and no member of the crew.
     await db.insert(team).values([
       { id: ids.crew, name: "Crew", slug: ids.crew, personal: false },
       { id: ids.press, name: "Press", slug: ids.press, personal: false },
+      { id: ids.desk, name: "Desk", slug: ids.desk, personal: false },
       { id: ids.home, name: "Home", slug: ids.home, personal: true, createdBy: ids.owner },
     ]);
     await db.insert(teamMember).values([
@@ -148,6 +153,8 @@ describe.runIf(Boolean(databaseUrl))("agents mentioning teammates over MCP", asy
       { id: id("m-helper"), teamId: ids.crew, userId: ids.helper, role: "member" },
       { id: id("m-quiet"), teamId: ids.crew, userId: ids.quiet, role: "member" },
       { id: id("m-outsider"), teamId: ids.press, userId: ids.outsider, role: "owner" },
+      { id: id("m-desk-owner"), teamId: ids.desk, userId: ids.owner, role: "owner" },
+      { id: id("m-desk-dee"), teamId: ids.desk, userId: ids.dee, role: "member" },
     ]);
     await db.insert(agent).values([
       { userId: ids.bot, teamId: ids.crew, ownerId: ids.owner },
@@ -175,7 +182,7 @@ describe.runIf(Boolean(databaseUrl))("agents mentioning teammates over MCP", asy
     }
     await db.delete(agent).where(inArray(agent.userId, people));
     // Teams go whole: their members cannot be removed one by one down to none (team_keeps_an_owner).
-    await db.delete(team).where(inArray(team.id, [ids.crew, ids.press, ids.home]));
+    await db.delete(team).where(inArray(team.id, [ids.crew, ids.press, ids.desk, ids.home]));
     await db.delete(rateLimitBucket).where(like(rateLimitBucket.key, `%agentmention-${tag}-%`));
     await db.delete(user).where(inArray(user.id, people));
   });
@@ -270,6 +277,48 @@ describe.runIf(Boolean(databaseUrl))("agents mentioning teammates over MCP", asy
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(await mentionsOf(doc.id)).toEqual([]);
     expect(emailed()).toEqual([]);
+  });
+
+  it("should keep a mention inside the team an artifact is shared in: a teammate from another team is not offered, not notified, and the writer is told why", async () => {
+    // Public through the crew, with comments open to anyone signed in: Dee, the owner's teammate in the desk team, can read it and its comments.
+    const doc = await ownerDoc({ visibility: "public", comments: "signed_in" });
+    const { call } = await connect(ids.owner);
+
+    const posted = await call("comment_create", { artifact: doc.publicId, body: `@${handle("dee")} and @${handle("ada")}: thoughts?` });
+    const saved = await saveText(call, doc.publicId, `# Plan\n\n@${handle("dee")} and @${handle("ada")}.\n`);
+
+    expect(posted.json.mentions.notified).toEqual([{ handle: handle("ada"), kind: "person" }]);
+    expect(posted.json.mentions.refused).toEqual([
+      expect.objectContaining({ handle: handle("dee"), reason: "other_team", message: expect.stringContaining("not in the team this artifact is shared in") as unknown, next: expect.stringContaining("teams_list lists each team's members") as unknown }),
+    ]);
+    expect(saved.mentions).toEqual({ reaches: [handle("ada")], onceTheyCanRead: [], notNotified: [{ handle: handle("dee"), message: expect.stringContaining("not in the team this artifact is shared in") as unknown }] });
+    // Only the crew's member hears of it, from the comment and from the text.
+    await vi.waitFor(async () => { expect(await mentionsOf(doc.id)).toEqual([`${ids.ada}:comment`, `${ids.ada}:document`]); }, { timeout: 5000 });
+    expect(emailed()).not.toContain(`${ids.dee}@example.com`);
+
+    // The comment box offers the crew, never Dee.
+    const offered = (await mentionDirectory(await requireThread(ids.owner, doc.publicId))).candidates.map((candidate) => candidate.handle);
+    expect(offered).toContain(handle("ada"));
+    expect(offered).not.toContain(handle("dee"));
+
+    // To the added agent, in the crew only, Dee is a stranger: the unknown-handle words, which never say she exists.
+    const asBot = await connect(ids.bot);
+    const fromBot = await asBot.call("comment_create", { artifact: doc.publicId, body: `@${handle("dee")}?` });
+    expect(fromBot.json.mentions.refused.map((item) => item.reason)).toEqual(["not_visible"]);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(await mentionsOf(doc.id)).toEqual([`${ids.ada}:comment`, `${ids.ada}:document`]);
+  });
+
+  it("should still reach a teammate from any team on an artifact whose home is Personal", async () => {
+    // Public through the owner's personal team: no team holds its mentions.
+    const doc = await ownerDoc({ visibility: "public", comments: "signed_in", teamId: ids.home });
+    const { call } = await connect(ids.owner);
+
+    const posted = await call("comment_create", { artifact: doc.publicId, body: `@${handle("dee")} and @${handle("ada")}: thoughts?` });
+
+    expect(posted.json.mentions).toEqual({ notified: [{ handle: handle("dee"), kind: "person" }, { handle: handle("ada"), kind: "person" }], refused: [] });
+    const offered = (await mentionDirectory(await requireThread(ids.owner, doc.publicId))).candidates.map((candidate) => candidate.handle);
+    expect(offered).toEqual(expect.arrayContaining([handle("ada"), handle("dee")]));
   });
 
   it("should never notify a muted agent, and never let an added agent's document save notify an agent", async () => {

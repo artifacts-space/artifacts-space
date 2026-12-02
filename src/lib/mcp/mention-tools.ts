@@ -13,6 +13,7 @@ import type { MentionRefusal } from "@/lib/comments/rules";
 /** The next step an agent can take for a refused comment mention, by reason. */
 const nextStepFor: Partial<Record<MentionRefusal, string>> = {
   not_visible: "Use the exact @handle: teams_list lists your teammates' handles and names.",
+  other_team: "Mention a member of the team this artifact is shared in: teams_list lists each team's members. To reach this teammate, write to them on an artifact shared in a team you both are in.",
   cannot_see:
     "Share the artifact with their team first (artifacts_update with visibility; a team owner or admin may need to approve, and agents never approve), then mention them again. An @handle in the artifact's own text tells them by itself once they can read it.",
 };
