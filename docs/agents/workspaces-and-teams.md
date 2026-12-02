@@ -97,7 +97,11 @@ later cannot skip them.
    agents the person added go to the heir of each agent's team with their
    tokens revoked, as `reconcileTeamAgents` does on leaving, so their
    private work stays findable. The account's own Personal artifacts go
-   with it.
+   with it. The trigger first locks each shared team the account is in, has
+   artifacts in, or added an agent to (in id order, as
+   `team_member_keeps_an_owner` does), so two owners deleted at once, or a
+   deletion beside an owner change, take turns and the second reads the
+   heir from what the first left (`home-after-deletion-race.db.test.ts`).
    - **Nobody to take them** (the person is the team's only owner and
      admin, or its only member): the delete is refused with
      `restrict_violation` (SQLSTATE 23001) and the words "A team always

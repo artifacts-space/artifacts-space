@@ -60,6 +60,23 @@ DECLARE
   owned record;
   heir text;
 BEGIN
+  -- Lock every shared team this account is in, has artifacts in, or added an
+  -- agent to, in id order, as team_member_keeps_an_owner (0035) locks a team
+  -- before an owner change. A second deletion or owner change in the same
+  -- team then waits for this one, and its heir is read from what this one
+  -- left, never from a membership being deleted beside it (which named an
+  -- heir whose account was going, and failed on its foreign key). Each later
+  -- statement here reads a fresh snapshot, so it sees what the wait let in.
+  PERFORM 1
+  FROM team touched
+  WHERE NOT touched.personal AND touched.id IN (
+    SELECT joined.team_id FROM team_member joined WHERE joined.user_id = OLD.id
+    UNION SELECT written.team_id FROM artifact written WHERE written.user_id = OLD.id AND written.team_id IS NOT NULL
+    UNION SELECT added.team_id FROM agent added WHERE added.owner_id = OLD.id
+  )
+  ORDER BY touched.id
+  FOR NO KEY UPDATE OF touched;
+
   FOR home_team IN
     SELECT DISTINCT home.id
     FROM artifact own
