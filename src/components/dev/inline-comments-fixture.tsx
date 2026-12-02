@@ -30,7 +30,8 @@ import { fixtureArtifact } from "./fixture-content";
  * ones. `?seed=1` starts with one open inline comment, one on words that are
  * no longer in the text, and one resolved; `?seed=escaped` starts with one
  * comment whose Markdown keeps "@dana" and "&copy;" from being read. `?dialog=1` puts the thread in
- * the Comments dialog instead of under the text.
+ * the Comments dialog instead of under the text. `?comment=0` is a viewer
+ * who may not comment: no inline comments, no Comment button, no shortcut.
  *
  * Every comment body the thread writes is kept, as sent, in
  * `window.fixtureCommentWrites`, so a test can check the Markdown a box
@@ -176,7 +177,7 @@ function useMemorySave(initial: ArtifactDto): SaveArtifact {
 }
 
 /** The artifact's words: the page editor for an editor, the read view for a reader. */
-function FixtureBody({ reader }: { reader: boolean }) {
+function FixtureBody({ reader, canComment }: { reader: boolean; canComment: boolean }) {
   const save = useMemorySave(artifact);
   const onSaved = useCallback(() => undefined, []);
   const view = <ArtifactView kind="markdown" content={artifact.content} title={artifact.title} language="" files={[]} />;
@@ -185,7 +186,7 @@ function FixtureBody({ reader }: { reader: boolean }) {
     <ConfirmationsProvider initial={[]}>
       <PageInlineEditor artifact={artifact} reviewed={false} onSaved={onSaved} save={save}>
         <article className={`mt-10 ${bodyFillsColumnClass}`} data-block-links="">
-          <InlineBody canComment>{view}</InlineBody>
+          <InlineBody canComment={canComment}>{view}</InlineBody>
         </article>
       </PageInlineEditor>
     </ConfirmationsProvider>
@@ -193,15 +194,15 @@ function FixtureBody({ reader }: { reader: boolean }) {
 }
 
 /** See the notes at the top of this file. */
-export function InlineCommentsFixture({ reader, seed, dialog }: { reader: boolean; seed: string | undefined; dialog: boolean }) {
+export function InlineCommentsFixture({ reader, seed, dialog, canComment = true }: { reader: boolean; seed: string | undefined; dialog: boolean; canComment?: boolean }) {
   const api = useMemo(() => memoryThreadApi(seedFor(seed)), [seed]);
   return (
     <PageEditorChromeProvider>
       <MentionablesLoader load={loadFixtureMentionables}>
       <main className="mx-auto w-full max-w-[960px] px-6 py-12 sm:py-16">
-        <InlineCommentsProvider publicId={artifact.publicId} kind="markdown" canComment api={api}>
+        <InlineCommentsProvider publicId={artifact.publicId} kind="markdown" canComment={canComment} api={api}>
           <h1 className="text-4xl font-medium">{artifact.title}</h1>
-          <FixtureBody reader={reader} />
+          <FixtureBody reader={reader} canComment={canComment} />
           {dialog ? (
             <CommentsDialog publicId={artifact.publicId} title={artifact.title} seesComments offNotice="" className="mt-12" />
           ) : (

@@ -7,6 +7,7 @@ import { useId, useState } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Kbd } from "@/components/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { externalLinkRel } from "@/lib/link-policy";
 import { cn } from "@/lib/utils";
@@ -18,13 +19,16 @@ interface ToolButtonProps {
   icon: Icon;
   label: string;
   shortcut?: string;
+  /** The shortcut for assistive technology: its `aria-keyshortcuts` value, and its keys in words, read as the button's description. */
+  announcedShortcut?: { aria: string; words: string } | undefined;
   active?: boolean;
   disabled?: boolean;
   onPress: () => void;
 }
 
 /** An icon button for editor menus, with its name and shortcut in a tooltip. */
-export function ToolButton({ icon: ButtonIcon, label, shortcut, active = false, disabled = false, onPress }: ToolButtonProps) {
+export function ToolButton({ icon: ButtonIcon, label, shortcut, announcedShortcut, active = false, disabled = false, onPress }: ToolButtonProps) {
+  const descriptionId = useId();
   return (
     <Tooltip>
       <TooltipTrigger
@@ -35,6 +39,8 @@ export function ToolButton({ icon: ButtonIcon, label, shortcut, active = false, 
             size="icon-sm"
             aria-label={label}
             aria-pressed={active}
+            aria-keyshortcuts={announcedShortcut?.aria}
+            aria-describedby={announcedShortcut ? descriptionId : undefined}
             disabled={disabled}
             onMouseDown={(event) => { event.preventDefault(); }}
             onClick={onPress}
@@ -43,10 +49,12 @@ export function ToolButton({ icon: ButtonIcon, label, shortcut, active = false, 
         }
       >
         <ButtonIcon aria-hidden />
+        {/* Read as the description only: a hidden element still names what points at it. */}
+        {announcedShortcut ? <span id={descriptionId} hidden>{`Shortcut: ${announcedShortcut.words}`}</span> : null}
       </TooltipTrigger>
       <TooltipContent>
         {label}
-        {shortcut ? <span className="text-background/70">{shortcut}</span> : null}
+        {shortcut ? <Kbd>{shortcut}</Kbd> : null}
       </TooltipContent>
     </Tooltip>
   );

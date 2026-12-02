@@ -104,6 +104,23 @@ Comment in the block menu opens the Comments dialog as before, and the
 server refuses a quote on any other format. Highlights are not exposed to assistive technology: the
 Comments list is the accessible way to every thread, so keep it complete.
 
+⌘⌥M on Apple systems, Ctrl+Alt+M elsewhere, starts a comment on the
+selected words, in the editor and in the read view (#272). The provider
+listens (`use-comment-shortcut.ts`), only while inline comments are on, and
+takes the keys from the browser only when a comment started: with no words
+of the artifact selected the press is left alone, so the browser's own
+shortcut on those keys (Minimize All on a Mac) still works. The key rule is
+`isCommentShortcut` (`src/lib/comments/comment-shortcut-rules.ts`): off
+Apple systems it reads `key`, never `code`, because Ctrl+Alt is AltGr on
+many keyboards and AltGr+M types a character there (µ on a German
+keyboard), which must never start a comment. Both Comment buttons show the
+keys (a `Kbd`: in the editor's tooltip, and beside the read view's label
+except on touch screens) and name them with `aria-keyshortcuts` and a
+description ("Shortcut: Command Option M"). Do not move the shortcut onto
+⌘⇧M (Ctrl+Shift+M): that is the block menu's Comment on a whole block.
+`e2e/inline-comment-shortcut.spec.ts` holds it, with `?comment=0` on the
+fixture for a viewer who may not comment.
+
 Privacy rule: a quote is text of the artifact. A reader who is served the
 approved version must never receive a quote, prefix, or suffix made on a
 version that is not approved. `anchor-privacy-rules.ts` and

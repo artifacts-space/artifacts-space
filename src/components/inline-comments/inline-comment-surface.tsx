@@ -1,10 +1,13 @@
 "use client";
 
 import { IconMessage } from "@tabler/icons-react";
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
+import { isAppleUserAgent } from "@/lib/apple-platform";
+import { commentShortcut } from "@/lib/comments/comment-shortcut-rules";
 import { cn } from "@/lib/utils";
 
 import { useInlineComments, type InlineComments } from "./inline-comments-context";
@@ -24,13 +27,19 @@ function selectionBoxIn(surface: HTMLElement): DOMRect | null {
   return boxes.item(boxes.length - 1);
 }
 
+/** Room the button needs at the window's right edge: "Comment" and the longest shortcut hint. */
+const BUTTON_ROOM = 200;
+
 /**
  * Comment, beside the end of a selection in a read view (the editor shows
  * its own in the menu over a selection). It appears once the selection
- * rests, and starts a comment on the selected words.
+ * rests, and starts a comment on the selected words. It shows its shortcut
+ * (⌘⌥M, Ctrl+Alt+M; not on touch screens), and screen readers hear it as
+ * `aria-keyshortcuts` and as the button's description.
  */
 function SelectionComment({ surface, inline }: { surface: HTMLElement; inline: InlineComments }) {
   const [box, setBox] = useState<DOMRect | null>(null);
+  const descriptionId = useId();
   const hidden = inline.draft !== null;
 
   useEffect(() => {
@@ -47,18 +56,24 @@ function SelectionComment({ surface, inline }: { surface: HTMLElement; inline: I
   }, [surface]);
 
   if (!box || hidden) return null;
+  // Shown only after a selection, in the browser: the platform is known by then.
+  const shortcut = commentShortcut(isAppleUserAgent(navigator.userAgent));
   return createPortal(
     <Button
       size="sm"
       variant="outline"
       data-slot="selection-comment"
-      style={{ top: box.bottom + 6, left: Math.max(8, Math.min(box.right - 48, window.innerWidth - 128)) }}
+      aria-keyshortcuts={shortcut.aria}
+      aria-describedby={descriptionId}
+      style={{ top: box.bottom + 6, left: Math.max(8, Math.min(box.right - 48, window.innerWidth - BUTTON_ROOM)) }}
       className="fixed z-40 bg-popover shadow-md"
       // Keep the selection: a press on the button must not clear it before the click reads it.
       onMouseDown={(event) => { event.preventDefault(); }}
       onClick={() => { inline.startComment(); }}
     >
       <IconMessage aria-hidden /> Comment
+      <Kbd aria-hidden className="pointer-coarse:hidden">{shortcut.label}</Kbd>
+      <span id={descriptionId} hidden>{`Shortcut: ${shortcut.words}`}</span>
     </Button>,
     document.body,
   );

@@ -1,5 +1,6 @@
 import { IconArrowDown, IconArrowUp, IconCopy, IconLink, IconMessage, IconPaint, IconRepeat, IconTrash, type Icon } from "@tabler/icons-react";
 
+import { isAppleUserAgent } from "@/lib/apple-platform";
 import { blockHues, colorChoiceLabel, type BlockColorPart, type BlockColors, type BlockHue } from "@/lib/block-colors/block-color-rules";
 
 import { blockTypes, type BlockTypeOption } from "./block-types";
@@ -223,5 +224,5 @@ export function shortcutFor(id: BlockActionId, mac: boolean): ShortcutKeys {
 /** True on Apple platforms, where shortcuts use ⌘ and ⌥. False on the server. */
 export function isApplePlatform(): boolean {
   if (typeof navigator === "undefined") return false;
-  return /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
+  return isAppleUserAgent(navigator.userAgent);
 }
