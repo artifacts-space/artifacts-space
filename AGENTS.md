@@ -449,7 +449,10 @@ page host and page files are in their own guides (see Topic guides).
   share link"), and under it says who it opens for while that is not
   everyone who has it (`linkReachNote` in
   `src/components/app/share-options.ts`), read from the saved level, never
-  the one picked in the dialog. Do not add a "Copy id" for an artifact.
+  the one picked in the dialog. A row's menu copies the same link as the
+  rest, built on the site's origin (`artifactLinkUrl` in
+  `src/lib/artifact-ref/rules.ts`), never on the browser's, and its toast
+  carries the same words. Do not add a "Copy id" for an artifact.
   - Every MCP tool takes "which artifact" through one field
     (`artifactRefField` in `src/lib/mcp/artifact-ref-field.ts`): the id, or
     the artifact's link on this deployment in any form the app gives out

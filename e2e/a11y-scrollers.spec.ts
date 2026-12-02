@@ -153,6 +153,25 @@ test("should make a zoomed diagram a named tab stop while it is larger than the 
   await expectNoAxeViolations(dialog);
 });
 
+test("should make the Share dialog's link a named tab stop the keyboard can scroll while it is wider than its field, and nothing once it fits", async ({ page }) => {
+  await page.goto("/dev/artifact-share");
+  await page.getByRole("banner").getByRole("button", { name: "Private. Share settings" }).click();
+  const dialog = page.getByRole("dialog", { name: "Share “Launch checklist”" });
+  await expect(dialog).toBeVisible();
+  const field = dialog.getByRole("group", { name: "Copy link" });
+  const stop = dialog.getByRole("group", { name: "Link", exact: true });
+
+  // A field narrower than the link: the link scrolls sideways, so it is a tab stop.
+  await restyle(field, { width: "120px" });
+  await expect(stop).toHaveAttribute("tabindex", "0");
+  await expectKeyboardScrolls(page, stop, "ArrowRight");
+
+  // A field wider than the link: nothing scrolls, so nothing is an extra tab stop.
+  await restyle(field, { width: "1200px" });
+  await expect(stop).toHaveCount(0);
+  await expect.poll(() => unreachableScrollersIn(dialog)).toEqual([]);
+});
+
 test("should leave no box that scrolls out of the keyboard's reach on the diagram docs page", async ({ page }) => {
   await page.goto("/docs/json-render/components/diagram");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^diagram$/i);

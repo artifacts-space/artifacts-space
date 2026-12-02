@@ -5,7 +5,8 @@ import { toast } from "sonner";
 
 import { HomeMoveSubmenu } from "@/components/app/home-move-menu";
 import { useRowWorkspace } from "@/components/app/home-moves";
-import { visibilityLabel } from "@/components/app/share-options";
+import { linkReachNote, visibilityLabel } from "@/components/app/share-options";
+import { useShareTeams } from "@/components/app/share-teams-context";
 import { ArtifactIcon } from "@/components/artifact-icon/artifact-icon";
 import { COPY_LINK_LABEL } from "@/components/copy-button";
 import { HarnessMark } from "@/components/harness/harness-byline";
@@ -22,6 +23,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { artifactLinkUrl } from "@/lib/artifact-ref/rules";
 import type { ArtifactListItemDto } from "@/lib/artifact-types";
 import { projectKeyOf, type MoveTarget, type SidebarProject } from "@/lib/projects/sidebar-rules";
 import { cn } from "@/lib/utils";
@@ -35,6 +37,8 @@ export interface CardMoves {
   /** The project an artifact would land in for an entry, or why it may not (another space). */
   targetFor: (artifact: ArtifactListItemDto, target: SidebarProject) => MoveTarget;
   onDragChange: (artifactId: string | null) => void;
+  /** This site's origin: the links the row's menu copies are built on it, as the Share dialog's is. */
+  origin: string;
 }
 
 /** One project in the row's menu: pick it, or read why this artifact cannot go there. */
@@ -54,12 +58,16 @@ function MoveItem({ artifact, project, current, moves }: { artifact: ArtifactLis
 
 /**
  * "Copy link" in the row's menu: the artifact's own address, /artifact/<id>
- * on this site, the link the pane's meta line and More menu copy. It needs
- * no open artifact, so a link can be sent straight from the list.
+ * on this site's origin, the link the pane's meta line and Share dialog
+ * copy. It needs no open artifact, so a link can be sent straight from the
+ * list. While the link does not open for everyone who has it, the toast
+ * says who it opens for (`linkReachNote`, as the Share dialog does).
  */
-function CopyLinkItem({ publicId }: { publicId: string }) {
+function CopyLinkItem({ artifact, origin }: { artifact: ArtifactListItemDto; origin: string }) {
   const { copy } = useCopyToClipboard();
-  const copyLink = () => { void copy(`${window.location.origin}/artifact/${encodeURIComponent(publicId)}`).then((done) => { if (done) toast.success("Copied the link."); }); };
+  const teams = useShareTeams();
+  const note = linkReachNote(artifact.visibility, teams.find((team) => team.id === artifact.teamId)?.name ?? null);
+  const copyLink = () => { void copy(artifactLinkUrl(origin, artifact.publicId)).then((done) => { if (done) toast.success("Copied the link.", note ? { description: note } : {}); }); };
   return <DropdownMenuItem onClick={copyLink}><IconLink aria-hidden /> {COPY_LINK_LABEL}</DropdownMenuItem>;
 }
 
@@ -77,7 +85,7 @@ function RowMenu({ artifact, moves, titleId }: { artifact: ArtifactListItemDto; 
         <IconDots aria-hidden className="size-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-80 w-auto min-w-52 max-w-72">
-        <CopyLinkItem publicId={artifact.publicId} />
+        <CopyLinkItem artifact={artifact} origin={moves.origin} />
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex items-center gap-1.5"><IconFolderShare aria-hidden className="size-3.5" /> Move to project</DropdownMenuLabel>

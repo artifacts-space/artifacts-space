@@ -66,8 +66,10 @@ test.describe("desktop", () => {
     await expect(menu.getByRole("menuitem").first(), "Copy link comes first").toHaveText("Copy link");
     await menu.getByRole("menuitem", { name: "Copy link" }).click();
     await expect(page.getByText("Copied the link.")).toBeVisible();
-    // The row's link is the page's own origin and the artifact's public id: Note 3 is "fixtureworkspacenote02".
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${new URL(page.url()).origin}/artifact/fixtureworkspacenote02`);
+    // Note 3 is private: the toast says who the link opens for, as the Share dialog does.
+    await expect(page.getByText("Only you can open this link. Share the artifact to let others open it.")).toBeVisible();
+    // The row's link is the site's origin (the fixture gives the workspace "http://localhost") and the artifact's public id: Note 3 is "fixtureworkspacenote02".
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("http://localhost/artifact/fixtureworkspacenote02");
     await expect(slot(page, "artifact-link"), "the open artifact stays open").toHaveText("fixturew");
   });
 

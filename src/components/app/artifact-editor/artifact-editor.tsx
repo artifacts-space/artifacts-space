@@ -24,6 +24,7 @@ import { ViewsDialog } from "@/components/views/views-dialog";
 import { InlineCommentsProvider } from "@/components/inline-comments/inline-comments-provider";
 import { ArtifactOrganizers } from "@/components/projects/artifact-organizers";
 import { useArtifactHarness, type HarnessControl } from "@/components/harness/use-artifact-harness";
+import { artifactLinkUrl } from "@/lib/artifact-ref/rules";
 import type { ArtifactDto } from "@/lib/artifact-types";
 import { sheetFormatTarget } from "@/lib/create/new-artifact-rules";
 import { addsToDocument, attachesBeside, filesPanel, looseFiles } from "@/lib/files/loose-rules";
@@ -204,7 +205,7 @@ export function ArtifactEditor({ artifact, origin, canShare, canDelete, team, se
   const fullWidth = useFullWidth(artifact, onUpdated);
   const harness = useArtifactHarness(artifact, onUpdated);
   const confirmDelete = useConfirm("deleteArtifact");
-  const shareUrl = `${origin}/artifact/${artifact.publicId}`;
+  const shareUrl = artifactLinkUrl(origin, artifact.publicId);
   const shared = artifact.visibility === "link" || artifact.visibility === "public";
   const { dismissDetected } = page;
   const notice = <DetectedNotice detected={page.detected} onChange={() => { setFormatOpen(true); }} onDismiss={dismissDetected} />;

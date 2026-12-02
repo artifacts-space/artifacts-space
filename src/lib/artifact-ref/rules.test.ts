@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ARTIFACT_REF_MAX_CHARS, artifactLinkShape, artifactRefProblemMessage, isUuid, parseArtifactRef, shownPiece, unresolvedRefMessage, type ArtifactRefProblem } from "./rules";
+import { ARTIFACT_REF_MAX_CHARS, artifactLinkShape, artifactLinkUrl, artifactRefProblemMessage, isUuid, parseArtifactRef, shownPiece, unresolvedRefMessage, type ArtifactRefProblem } from "./rules";
 
 const origin = "https://artifacts.example";
 const id = "4fXkP9qR2sT7vW1yZ3aB5c";
@@ -151,5 +151,19 @@ describe("refusals", () => {
   it("should repeat nothing of a value that is too long or has nothing to show", () => {
     expect(artifactRefProblemMessage("too-long", "a".repeat(5000), origin)).not.toContain("untrusted");
     expect(artifactRefProblemMessage("empty", "  ", origin)).not.toContain("untrusted");
+  });
+});
+
+describe("artifactLinkUrl", () => {
+  it("should give the artifact page on the origin when the id is a public id", () => {
+    expect(artifactLinkUrl(origin, id)).toBe(`${origin}/artifact/${id}`);
+  });
+
+  it("should give an address that parses back to the same artifact when it is handed to a tool", () => {
+    expect(parseArtifactRef(artifactLinkUrl(origin, id), origin)).toEqual(publicRef);
+  });
+
+  it("should escape characters that are not safe in a path when the id holds any", () => {
+    expect(artifactLinkUrl(origin, "a/b c")).toBe(`${origin}/artifact/a%2Fb%20c`);
   });
 });
