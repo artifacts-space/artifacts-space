@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 
 import { getEditableArtifact } from "@/lib/access";
 import type { McpAccess } from "@/lib/oauth/scopes";
@@ -29,6 +29,21 @@ async function respond(run: () => Promise<unknown>) {
   }
 }
 
+/**
+ * The range as a tool input: a plain whole number, with the two ranges named
+ * in words. The schema must not list them as number choices (`const` or
+ * `enum`): Gemini's function declarations take string choices only, and one
+ * number there fails every request of a client that loads this tool.
+ */
+const daysField = z.number().int().min(30).max(90).optional().default(30).describe("30 or 90");
+
+/** The range the caller asked for, refused in words when it is neither 30 nor 90. */
+function viewRange(days: number) {
+  const range = viewRangeSchema.safeParse(days);
+  if (!range.success) throw new UserFacingError("`days` is 30 or 90. Send one of them, or leave it out for 30.");
+  return range.data;
+}
+
 function registerReadTools(server: ToolServer, userId: string) {
   server.registerTool(
     "artifacts_views",
@@ -38,10 +53,11 @@ function registerReadTools(server: ToolServer, userId: string) {
         "How many people read an artifact you can edit while it was public: total views and daily unique visitors over the last 30 or 90 days (UTC), views per day, and the top referring domains. Views are counted without cookies; the author and team are never counted, nor are bots. Link, team, and private artifacts are not counted (`counting` is false).",
       inputSchema: {
         id: artifactRefField(userId),
-        days: viewRangeSchema.optional().default(30).describe("30 or 90"),
+        days: daysField,
       },
     },
-    ({ id, days }) => respond(async () => {
+    ({ id, days: asked }) => respond(async () => {
+      const days = viewRange(asked);
       const record = await getEditableArtifact(userId, { publicId: id });
       if (!record || !(await canSeeViews(userId, record))) throw new UserFacingError("Artifact not found, or you cannot see its views. Only people and agents who can edit an artifact, and whose team role may see views, see them.");
       return { id, ...(await loadViewStats(record, days)) };
