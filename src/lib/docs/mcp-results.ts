@@ -61,7 +61,7 @@ const frameOutlineShape = `{ "id": "home-phone", "name": "Home, phone", "width":
     "elements": 28, "problems": 0 }`;
 
 const mentionsShape = `"mentions": { "notified": [{ "handle", "kind" }],
-  "refused": [{ "handle", "reason": "not_visible" | "cannot_see" | "muted" | "loop_limit" | "too_many", "message", "next"?: "…" }] }`;
+  "refused": [{ "handle", "reason": "not_visible" | "other_team" | "cannot_see" | "muted" | "loop_limit" | "too_many", "message", "next"?: "…" }] }`;
 
 // The @handles in a Markdown artifact's text, after a save that changed the text or who can read it. Left out when the text names nobody.
 const documentMentionsShape = `"mentions"?: { "reaches": ["ada"], "onceTheyCanRead": ["bo"], "notNotified": [{ "handle", "message" }] }`;

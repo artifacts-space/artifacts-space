@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { getDb } from "@/db";
-import { mention, teamMember, user } from "@/db/schema";
+import { mention, team, teamMember, user } from "@/db/schema";
 import type { ArtifactMetaRecord } from "@/lib/artifact-columns";
 import { getArtifactAccess } from "@/lib/access";
 import { canViewArtifact } from "@/lib/access-rules";
@@ -14,7 +14,7 @@ import { loadPreferences } from "@/lib/notifications/preferences";
 
 import { sendMentionEmail } from "./mention-email";
 import { parseMentions } from "./mentions";
-import { decideMentions, type MentionCandidate, type MentionDecision } from "./rules";
+import { decideMentions, mentionTeamOf, type MentionCandidate, type MentionDecision } from "./rules";
 import { canSeeComments } from "./setting-rules";
 import { toAuthorView } from "./views";
 
@@ -45,7 +45,18 @@ function sharesTeam(a: ReadonlySet<string>, b: ReadonlySet<string>) {
 }
 
 function unknownHandle(handle: string): MentionCandidate {
-  return { handle, userId: null, kind: "person", canView: false, isArtifactAuthor: false, sharesTeamWithWriter: false, muted: false };
+  return { handle, userId: null, kind: "person", canView: false, isArtifactAuthor: false, sharesTeamWithWriter: false, outsideArtifactTeam: false, muted: false };
+}
+
+/**
+ * True when the team the artifact names is a shared one, so the artifact is
+ * shared inside it. No query for a private artifact or one that names no
+ * team: nothing holds its mentions (mentionTeamOf).
+ */
+async function namesSharedTeam(artifact: ArtifactMetaRecord): Promise<boolean> {
+  if (artifact.visibility === "private" || artifact.teamId === null) return false;
+  const [row] = await getDb().select({ personal: team.personal }).from(team).where(eq(team.id, artifact.teamId)).limit(1);
+  return row?.personal === false;
 }
 
 /** Whether a user can see what a mention shows them: the artifact, and for a comment's mention its comments too. */
@@ -62,13 +73,16 @@ function canSee(artifact: ArtifactMetaRecord, userId: string, memberOf: Readonly
  * other path (canViewArtifact), with each user's own team memberships, and
  * for a comment's mention the artifact's comments setting: someone who cannot
  * see the comments is never notified of one. A mention in the document's own
- * text (`sees: "document"`) needs only the artifact.
+ * text (`sees: "document"`) needs only the artifact. On an artifact shared
+ * inside a team the writer is in, each fact also says whether the user is
+ * outside that team (mentionTeamOf).
  */
 export async function mentionFacts(userIds: string[], artifact: ArtifactMetaRecord, writerId: string, threadMutes: ReadonlySet<string>, sees: MentionSight = "comments"): Promise<MentionCandidate[]> {
   const ids = [...new Set(userIds)];
   if (ids.length === 0) return [];
-  const [actors, teams] = await Promise.all([loadActors(ids), teamsByUser([...ids, writerId])]);
+  const [actors, teams, teamIsShared] = await Promise.all([loadActors(ids), teamsByUser([...ids, writerId]), namesSharedTeam(artifact)]);
   const writerTeams = teams.get(writerId) ?? new Set<string>();
+  const mentionTeam = mentionTeamOf(artifact, teamIsShared, writerTeams);
   const facts: MentionCandidate[] = [];
   for (const actor of actors.values()) {
     if (!actor.handle) continue;
@@ -80,6 +94,7 @@ export async function mentionFacts(userIds: string[], artifact: ArtifactMetaReco
       canView: canSee(artifact, actor.userId, memberOf, sees),
       isArtifactAuthor: artifact.userId === actor.userId,
       sharesTeamWithWriter: sharesTeam(memberOf, writerTeams),
+      outsideArtifactTeam: mentionTeam !== null && !memberOf.has(mentionTeam),
       muted: actor.kind === "agent" && (actor.teamMuted || threadMutes.has(actor.userId)),
     });
   }

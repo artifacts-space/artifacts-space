@@ -16,6 +16,12 @@ describe("toMcpMentions", () => {
     expect(refused?.next).toMatch(/agents never approve/);
   });
 
+  it("should tell an agent to mention a member of the artifact's team when a teammate from another team is refused", () => {
+    const [refused] = toMcpMentions({ notified: [], refused: [{ handle: "ada", reason: "other_team", message: refusalMessage("ada", "other_team") }] }).refused;
+    expect(refused?.message).toMatch(/not in the team this artifact is shared in/);
+    expect(refused?.next).toMatch(/teams_list lists each team's members/);
+  });
+
   it("should keep notified mentions and refusals without a next step as they are", () => {
     const muted = { handle: "bot", reason: "muted" as const, message: refusalMessage("bot", "muted") };
     expect(toMcpMentions({ notified: [{ handle: "ada", kind: "person" }], refused: [muted] })).toEqual({ notified: [{ handle: "ada", kind: "person" }], refused: [muted] });

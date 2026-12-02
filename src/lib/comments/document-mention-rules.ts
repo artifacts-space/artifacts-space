@@ -1,6 +1,6 @@
 import { MENTION_BLOCK_MAX } from "./config";
 import { parseMentions, splitMentions, stripCode } from "./mentions";
-import { mentionRefusal, type AuthorKind, type MentionCandidate } from "./rules";
+import { mentionRefusal, OTHER_TEAM_WORDS, type AuthorKind, type MentionCandidate } from "./rules";
 
 /**
  * Pure rules for a mention in a document's own text: `@handle` typed into a
@@ -93,8 +93,8 @@ export function mentionBlock(content: string, handle: string): string | null {
  */
 export type DocumentMentionReach = "reaches" | "later" | "none";
 
-/** Why a document's @handle reaches nobody. `unknown` covers people outside the writer's teams too, so the two read the same. */
-export type DocumentMentionMiss = "unknown" | "muted" | "agent_save" | "writer_muted";
+/** Why a document's @handle reaches nobody. `unknown` covers people outside the writer's teams too, so the two read the same. `other_team`: the writer's teammate who is not in the team the artifact is shared in. */
+export type DocumentMentionMiss = "unknown" | "other_team" | "muted" | "agent_save" | "writer_muted";
 
 /** How one handle in a saved document reaches its person or agent. Null for the writer's own handle. */
 export function documentMentionReach(candidate: MentionCandidate, writer: { userId: string; kind: AuthorKind; muted: boolean }): { reach: DocumentMentionReach; miss: DocumentMentionMiss | null } | null {
@@ -103,6 +103,7 @@ export function documentMentionReach(candidate: MentionCandidate, writer: { user
   const refusal = mentionRefusal(candidate, writer.kind === "agent");
   if (refusal === null) return { reach: "reaches", miss: null };
   if (refusal === "cannot_see") return { reach: "later", miss: null };
+  if (refusal === "other_team") return { reach: "none", miss: "other_team" };
   if (refusal === "muted") return { reach: "none", miss: "muted" };
   if (refusal === "loop_limit") return { reach: "none", miss: "agent_save" };
   return { reach: "none", miss: "unknown" };
@@ -131,6 +132,7 @@ export function documentMentionReportOf(candidates: readonly MentionCandidate[],
 export function documentMentionMissMessage(handle: string, miss: DocumentMentionMiss): string {
   const who = `@${handle} will not be notified.`;
   if (miss === "muted") return `${who} This agent is muted here.`;
+  if (miss === "other_team") return `${who} ${OTHER_TEAM_WORDS}`;
   if (miss === "agent_save") return `${who} An agent's save never notifies another agent; mention it in a comment instead.`;
   if (miss === "writer_muted") return `${who} You are muted here, so your saves notify nobody.`;
   return `${who} Nobody you can mention has this handle. Mention the artifact's author or a teammate by their exact @handle, not their name.`;

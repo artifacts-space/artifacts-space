@@ -13,6 +13,8 @@ import {
   isAgentMuted,
   isLoopLimited,
   mentionRefusal,
+  mentionTeamOf,
+  refusalMessage,
   resolveRefusal,
   type MentionCandidate,
 } from "./rules";
@@ -24,6 +26,7 @@ const teammate: MentionCandidate = {
   canView: true,
   isArtifactAuthor: false,
   sharesTeamWithWriter: true,
+  outsideArtifactTeam: false,
   muted: false,
 };
 const reviewer: MentionCandidate = { ...teammate, handle: "reviewer", userId: "u-reviewer", kind: "agent" };
@@ -62,6 +65,27 @@ describe("comment permissions", () => {
   });
 });
 
+describe("mentionTeamOf", () => {
+  const mine = new Set(["team-a", "team-b", "personal-me"]);
+
+  it.each(["team", "link", "public"])("should hold mentions inside the team when the artifact is shared through it by %s and the writer is in it", (visibility) => {
+    expect(mentionTeamOf({ visibility, teamId: "team-a" }, true, mine)).toBe("team-a");
+  });
+
+  it("should hold mentions inside no team when the artifact is private, even with a team named on it", () => {
+    expect(mentionTeamOf({ visibility: "private", teamId: "team-a" }, true, mine)).toBeNull();
+  });
+
+  it("should hold mentions inside no team when the artifact names no team or a personal one, so its home is Personal", () => {
+    expect(mentionTeamOf({ visibility: "link", teamId: null }, false, mine)).toBeNull();
+    expect(mentionTeamOf({ visibility: "link", teamId: "personal-me" }, false, mine)).toBeNull();
+  });
+
+  it("should hold mentions inside no team for a writer who is not in the artifact's team, so the team's members are never theirs to reach by it", () => {
+    expect(mentionTeamOf({ visibility: "public", teamId: "team-z" }, true, mine)).toBeNull();
+  });
+});
+
 describe("mention visibility", () => {
   it("should deliver a mention to a teammate who can view the artifact", () => {
     const result = decideMentions({ writerId: "me", candidates: [teammate], loopLimited: false });
@@ -95,6 +119,30 @@ describe("mention visibility", () => {
   it("should refuse strangers who can view a public artifact but share no team with the writer", () => {
     const stranger = { ...teammate, sharesTeamWithWriter: false };
     expect(decideMentions({ writerId: "me", candidates: [stranger], loopLimited: false }).refused[0]?.reason).toBe("not_visible");
+  });
+
+  it("should refuse the writer's teammate from another team when the artifact is shared inside the writer's team", () => {
+    const fromAnotherTeam = { ...teammate, outsideArtifactTeam: true };
+    const result = decideMentions({ writerId: "me", candidates: [fromAnotherTeam], loopLimited: false });
+    expect(result.deliver).toEqual([]);
+    expect(result.refused[0]?.reason).toBe("other_team");
+    expect(result.refused[0]?.message).toBe("@dana was not notified. They are not in the team this artifact is shared in. A mention here reaches only that team's members and the artifact's author.");
+  });
+
+  it("should refuse a teammate from another team even when they can view the artifact, as a link or a public page lets them", () => {
+    expect(mentionRefusal({ ...teammate, outsideArtifactTeam: true, canView: true }, false)).toBe("other_team");
+    expect(mentionRefusal({ ...teammate, outsideArtifactTeam: true, canView: false }, false), "sharing it with them would not help, so it never says to").toBe("other_team");
+  });
+
+  it("should still deliver to the artifact's author when they are outside the team it is shared in", () => {
+    const author = { ...teammate, isArtifactAuthor: true, outsideArtifactTeam: true };
+    expect(decideMentions({ writerId: "me", candidates: [author], loopLimited: false }).deliver).toHaveLength(1);
+  });
+
+  it("should give a stranger outside the artifact's team the same notice as an unknown handle, never the other-team one", () => {
+    const stranger = { ...teammate, sharesTeamWithWriter: false, outsideArtifactTeam: true };
+    expect(mentionRefusal(stranger, false)).toBe("not_visible");
+    expect(refusalMessage("dana", "not_visible")).not.toBe(refusalMessage("dana", "other_team"));
   });
 
   it("should deliver to the artifact's author even without a shared team", () => {

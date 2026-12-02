@@ -167,6 +167,38 @@ Markdown an agent reads agrees with the page. Every save of content
 
 - Who can be reached is the comment rule (`mentionRefusal`) with the
   comments setting left out, and an agent's save notifies people only.
+- A mention stays inside the team an artifact is shared in (the owner,
+  2 Dec 2026: "I am in one team and other teams' members show", "only that
+  team", "it should be shared inside that team"). `mentionTeamOf`
+  (`rules.ts`) names that team: the artifact's home, a shared team it is
+  shared through by team, link, or public, when the writer is a member.
+  There a mention reaches only the team's members and the artifact's author
+  (`outsideArtifactTeam` in `mentionFacts`, `delivery.ts`), in a comment and
+  in the text, in the web and over MCP; the two `@` lists (`listMentionables`,
+  `documentMentionDirectory`) filter by the same `mentionRefusal`, so they
+  offer nobody else. No team holds a private artifact, one whose home is
+  Personal (no team, or the personal team), or a writer from outside the
+  artifact's team: those keep "the author or any teammate of the writer".
+  Never widen it by the workspace the viewer has open: the artifact
+  decides, not the page.
+  - The writer's teammate from another team is refused as `other_team`
+    (`OTHER_TEAM_WORDS`), before `cannot_see`: sharing the artifact with
+    them is not what holds the mention back, so a document reports it under
+    `notNotified`, never `onceTheyCanRead`. It is only ever said of the
+    writer's own teammate to a member of the artifact's team. A stranger
+    outside the team still gets `not_visible`, so the words never say which
+    handles exist.
+  - Names still go to every teammate (`sharesTeamWithWriter` keeps its
+    meaning: any shared team), so an author outside the team is listed with
+    their name when the writer shares another team with them.
+  - Everyone such a mention reaches is served the latest text (the team's
+    members and the author), so an approved edit now tells nobody new on a
+    team's artifact. `applyDecision` still calls
+    `notifyDocumentMentionsAfterSharing`; leave it, it costs one query and
+    stays right if the rule widens.
+  - `document-mentions.db.test.ts` and `agent-mentions.db.test.ts` hold it
+    with two shared teams: each has a test that fails when a teammate from
+    the other team is offered or told.
 - A recipient is told once per artifact, by the first save that finds their
   handle in the text they are served, and again only when the handle is
   added anew after they read the earlier one. Anything else that changes
@@ -240,10 +272,12 @@ did not say why. What an agent gets now (`src/lib/mcp/mention-tools.ts`):
 - A refused comment mention says why in the web and over MCP alike
   (`refusalMessage`): `cannot_see` for the artifact's author or a teammate
   who cannot see the artifact or its comments yet ("share it with them,
-  then mention them again"); `not_visible` for everything else, with one
-  set of words for an unknown handle, a name, and someone outside the
-  writer's teams, so the words never say which handles exist. Keep those
-  two cases in one reason. MCP adds a `next` step (`toMcpMentions`).
+  then mention them again"); `other_team` for the writer's teammate who is
+  not in the team the artifact is shared in (see above); `not_visible` for
+  everything else, with one set of words for an unknown handle, a name, and
+  someone outside the writer's teams, so the words never say which handles
+  exist. Keep those two cases in one reason. MCP adds a `next` step
+  (`toMcpMentions`).
 - `artifacts_create` and `artifacts_update` (when the text or `visibility`
   changed) return `mentions` for a Markdown artifact whose text names a
   handle: `reaches`, `onceTheyCanRead`, `notNotified` with why
@@ -251,7 +285,10 @@ did not say why. What an agent gets now (`src/lib/mcp/mention-tools.ts`):
   own). It decides and stores nothing; the delivery after the response does,
   and a failed report never fails the save's result.
 - None of this changes who a mention reaches. `src/lib/mcp/agent-mentions.db.test.ts`
-  runs every case through the real MCP server for both kinds of agent.
+  runs every case through the real MCP server for both kinds of agent. An
+  added agent is in one team only, so on that team's artifact everyone it
+  shares a team with is inside the team: it never meets `other_team`. A
+  person's own connection does.
 
 The comment box (`src/components/comments/comment-editor.tsx`, used for new
 comments, replies, edits, and the cards at the text) is the rich Markdown

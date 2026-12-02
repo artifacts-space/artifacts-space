@@ -22,8 +22,7 @@ describe.runIf(Boolean(databaseUrl))("mentions in a document's own text", async 
   const { getDb } = await import("@/db");
   const { notification } = await import("@/db/notification-schema");
   const { agent, artifact, artifactVersion, mention, rateLimitBucket, sharingRequest, team, teamMember, user } = await import("@/db/schema");
-  const { createArtifact, updateArtifact } = await import("@/lib/artifacts");
-  const { encodeBaseVersion } = await import("@/lib/edits/edit-conflict-rules");
+  const { updateArtifact } = await import("@/lib/artifacts");
   const { decideSharingRequest } = await import("@/lib/sharing/service");
   const { listNotifications, markNotificationsRead } = await import("@/lib/notifications/feed");
   const { generatePublicId } = await import("@/lib/public-id");
@@ -33,11 +32,12 @@ describe.runIf(Boolean(databaseUrl))("mentions in a document's own text", async 
   const { getViewableArtifact } = await import("@/lib/access");
   const { readViewMentions } = await import("./document-mention-view");
   const { documentMentionDirectory, documentMentionHandles } = await import("./mentionables");
+  const { documentMentionReport } = await import("./document-mention-report");
 
   const tag = randomUUID().slice(0, 8);
   const id = (name: string) => `docmention-${tag}-${name}`;
   const handle = (name: string) => `${name}-${tag}`;
-  const ids = { writer: id("writer"), ada: id("ada"), outsider: id("outsider"), claude: id("claude"), helper: id("helper"), crew: id("crew"), press: id("press") };
+  const ids = { writer: id("writer"), ada: id("ada"), outsider: id("outsider"), claude: id("claude"), helper: id("helper"), pia: id("pia"), crew: id("crew"), press: id("press"), own: id("own") };
   const docs: string[] = [];
 
   type Row = typeof artifact.$inferSelect;
@@ -77,11 +77,21 @@ describe.runIf(Boolean(databaseUrl))("mentions in a document's own text", async 
       { id: ids.outsider, name: "Outsider", email: `${ids.outsider}@example.com`, username: handle("outsider") },
       { id: ids.claude, name: "Claude", email: `${ids.claude}@example.com`, username: handle("claude") },
       { id: ids.helper, name: "Helper", email: `${ids.helper}@example.com`, username: handle("helper") },
+      // The writer's teammate in the press team only.
+      { id: ids.pia, name: "Pia", email: `${ids.pia}@example.com`, username: handle("pia") },
     ]);
-    // The press team is the writer's alone: Ada, their teammate in the crew, reads its public artifacts as an outside reader.
-    await db.insert(team).values([{ id: ids.crew, name: "Crew", slug: ids.crew, personal: false }, { id: ids.press, name: "Press", slug: ids.press, personal: false }]);
+    // Two shared teams with the writer in both: Ada and the agents are in the crew only, Pia in the press team only.
+    // Each reads the other team's public artifacts as an outside reader.
+    await db.insert(team).values([
+      { id: ids.crew, name: "Crew", slug: ids.crew, personal: false },
+      { id: ids.press, name: "Press", slug: ids.press, personal: false },
+      // The writer's personal team: an artifact shared through it stays in Personal, where no team holds its mentions.
+      { id: ids.own, name: "Writer", slug: ids.own, personal: true, createdBy: ids.writer },
+    ]);
     await db.insert(teamMember).values([
+      { id: id("m-own"), teamId: ids.own, userId: ids.writer, role: "owner" },
       { id: id("m-press"), teamId: ids.press, userId: ids.writer, role: "owner" },
+      { id: id("m-pia"), teamId: ids.press, userId: ids.pia, role: "member" },
       { id: id("m-writer"), teamId: ids.crew, userId: ids.writer, role: "owner" },
       { id: id("m-ada"), teamId: ids.crew, userId: ids.ada, role: "member" },
       { id: id("m-claude"), teamId: ids.crew, userId: ids.claude, role: "member" },
@@ -99,7 +109,7 @@ describe.runIf(Boolean(databaseUrl))("mentions in a document's own text", async 
 
   afterAll(async () => {
     const db = getDb();
-    const people = [ids.writer, ids.ada, ids.outsider, ids.claude, ids.helper];
+    const people = [ids.writer, ids.ada, ids.outsider, ids.claude, ids.helper, ids.pia];
     if (docs.length > 0) {
       await db.delete(notification).where(inArray(notification.artifactId, docs));
       await db.delete(mention).where(inArray(mention.artifactId, docs));
@@ -108,7 +118,7 @@ describe.runIf(Boolean(databaseUrl))("mentions in a document's own text", async 
     }
     await db.delete(agent).where(inArray(agent.userId, people));
     // The team goes whole: its members cannot be removed one by one down to none (team_keeps_an_owner).
-    await db.delete(team).where(inArray(team.id, [ids.crew, ids.press]));
+    await db.delete(team).where(inArray(team.id, [ids.crew, ids.press, ids.own]));
     await db.delete(rateLimitBucket).where(like(rateLimitBucket.key, `%docmention-${tag}-%`));
     await db.delete(user).where(inArray(user.id, people));
   });
@@ -203,23 +213,61 @@ describe.runIf(Boolean(databaseUrl))("mentions in a document's own text", async 
     expect(sendMentionEmail).toHaveBeenCalledTimes(1);
   });
 
-  it("should tell a reader outside the team only once the edit that names them is approved", async () => {
-    const created = await createArtifact(ids.writer, { title: "Notes", content: "# Notes\n\nNothing yet.\n" });
-    docs.push(created.id);
-    const [shared] = await getDb().update(artifact).set({ teamId: ids.press, visibility: "public" }).where(eq(artifact.id, created.id)).returning();
-    if (!shared) throw new Error("The test artifact is gone.");
+  it("should never tell the writer's teammate from another team about an artifact shared inside a team, though a public page lets them read it", async () => {
+    // Public through the press team: Ada, in the crew only, can read it, and the writer shares the crew with her.
+    const doc = await makeDoc("# Notes\n", { teamId: ids.press, visibility: "public" });
+    expect((await getViewableArtifact(doc.publicId, ids.ada))?.view.kind, "Ada reads the public page").toBe("markdown");
 
-    // An agent's edit to a public artifact waits for approval: outside readers keep the approved text.
-    const edited = await updateArtifact(ids.writer, created.id, { content: `# Notes\n\nOver to @${handle("ada")}.\n` }, "agent", { harness: { harness: "claude-code", label: null }, baseVersion: encodeBaseVersion({ versionId: null, updatedAt: shared.updatedAt }) });
-    expect(edited?.pendingEdit).not.toBeNull();
-    const [request] = await getDb().select().from(sharingRequest).where(and(eq(sharingRequest.artifactId, created.id), eq(sharingRequest.kind, "edit"), eq(sharingRequest.status, "pending")));
-    if (!request) throw new Error("The edit was not filed for approval.");
-    await deliverDocumentMentions({ before: shared, after: { ...shared, content: `# Notes\n\nOver to @${handle("ada")}.\n` }, editorId: ids.writer });
-    expect(await mentionsOf(created.id)).toEqual([]);
+    await save(doc, `Over to @${handle("ada")} and @${handle("pia")}.\n`);
 
-    await decideSharingRequest({ deciderId: ids.writer, requestId: request.id, approve: true });
+    // The press team's own member hears of it; the teammate from the crew does not.
+    expect(await mentionsOf(doc.id)).toEqual([{ recipientId: ids.pia, actorId: ids.writer, readAt: null }]);
+    expect(sendMentionEmail).toHaveBeenCalledTimes(1);
+    // Nor later, when who is served the text changes.
+    await deliverDocumentMentionsAfterSharing(doc.id);
+    expect(await mentionsOf(doc.id)).toEqual([{ recipientId: ids.pia, actorId: ids.writer, readAt: null }]);
+    expect(await bellOf(ids.ada, doc.id)).toEqual([]);
+    // The writer is told why, and never "once they can read it": sharing it is not what holds it back.
+    expect(await documentMentionReport(doc.id, ids.writer)).toEqual({
+      reaches: [handle("pia")],
+      onceTheyCanRead: [],
+      notNotified: [{ handle: handle("ada"), message: `@${handle("ada")} will not be notified. They are not in the team this artifact is shared in. A mention here reaches only that team's members and the artifact's author.` }],
+    });
+  });
 
-    await vi.waitFor(async () => { expect(await mentionsOf(created.id)).toEqual([{ recipientId: ids.ada, actorId: ids.writer, readAt: null }]); }, { timeout: 5000 });
+  it("should not tell a teammate from another team who cannot read the team's artifact, now or once it is shared wider", async () => {
+    const doc = await makeDoc("# Plan\n");
+    const saved = await save(doc, `For @${handle("pia")}.\n`);
+    expect(await mentionsOf(doc.id)).toEqual([]);
+    expect((await documentMentionReport(doc.id, ids.writer))?.onceTheyCanRead).toEqual([]);
+
+    // Public through the same team: Pia can read it now, and it is still the crew's.
+    await getDb().update(artifact).set({ visibility: "public" }).where(eq(artifact.id, saved.id));
+    await deliverDocumentMentionsAfterSharing(doc.id);
+
+    expect(await mentionsOf(doc.id)).toEqual([]);
+    expect(sendMentionEmail).not.toHaveBeenCalled();
+  });
+
+  it("should still tell a teammate from any team about an artifact whose home is Personal, once they can read it", async () => {
+    // Public through the writer's personal team: no team holds its mentions.
+    const doc = await makeDoc("# Notes\n", { teamId: ids.own, visibility: "public" });
+
+    await save(doc, `Over to @${handle("ada")} and @${handle("pia")}.\n`);
+
+    expect(await mentionsOf(doc.id)).toEqual([
+      { recipientId: ids.ada, actorId: ids.writer, readAt: null },
+      { recipientId: ids.pia, actorId: ids.writer, readAt: null },
+    ]);
+  });
+
+  it("should tell the artifact's author though they are not in the team it is shared in", async () => {
+    // Pia wrote it; it is shared inside the crew, where the writer edits it. The author is served the latest text, so she hears at the save.
+    const doc = await makeDoc("# Plan\n", { userId: ids.pia, visibility: "public" });
+
+    await save(doc, `Back to @${handle("pia")}.\n`);
+
+    expect(await mentionsOf(doc.id)).toEqual([{ recipientId: ids.pia, actorId: ids.writer, readAt: null }]);
   });
 
   it("should reach a handle past the look-up window once the handles before it have been told or reach nobody", async () => {
@@ -277,12 +325,39 @@ describe.runIf(Boolean(databaseUrl))("mentions in a document's own text", async 
 
     const directory = await documentMentionDirectory(draft, writer);
 
+    // A private draft's home is Personal: every teammate, from both teams.
     expect(directory.candidates.map((candidate) => [candidate.handle, candidate.kind, candidate.name])).toEqual([
       [handle("ada"), "person", "Ada"],
       [handle("claude"), "agent", "Claude"],
       [handle("helper"), "agent", "Helper"],
+      [handle("pia"), "person", "Pia"],
     ]);
     expect(directory.self?.handle).toBe(handle("writer"));
+  });
+
+  it("should offer only the members of the team an artifact is shared in, and never the writer's teammates from another team", async () => {
+    const writer = (await loadActors([ids.writer])).get(ids.writer);
+    if (!writer) throw new Error("The writer is gone.");
+    const handles = async (doc: Row) => (await documentMentionDirectory(doc, writer)).candidates.map((candidate) => candidate.handle);
+
+    // Shared with the crew: the crew, never Pia from the press team.
+    expect(await handles(await makeDoc("# Plan\n"))).toEqual([handle("ada"), handle("claude"), handle("helper")]);
+    // By link or in public through a team, it is still that team's.
+    expect(await handles(await makeDoc("# Plan\n", { visibility: "link" }))).toEqual([handle("ada"), handle("claude"), handle("helper")]);
+    expect(await handles(await makeDoc("# Notes\n", { teamId: ids.press, visibility: "public" }))).toEqual([handle("pia")]);
+    // Public through the personal team: its home is Personal, so every teammate.
+    expect(await handles(await makeDoc("# Notes\n", { teamId: ids.own, visibility: "public" }))).toEqual([handle("ada"), handle("claude"), handle("helper"), handle("pia")]);
+  });
+
+  it("should offer the artifact's author in a team they are not in, beside that team's members", async () => {
+    const writer = (await loadActors([ids.writer])).get(ids.writer);
+    if (!writer) throw new Error("The writer is gone.");
+    const doc = await makeDoc("# Plan\n", { userId: ids.pia });
+
+    const directory = await documentMentionDirectory(doc, writer);
+
+    // Her name still shows: she is the writer's teammate in the press team.
+    expect(directory.candidates.map((candidate) => [candidate.handle, candidate.name])).toEqual([[handle("ada"), "Ada"], [handle("claude"), "Claude"], [handle("helper"), "Helper"], [handle("pia"), "Pia"]]);
   });
 
   it("should show as chips in the read view only the handles the text delivered, by kind", async () => {

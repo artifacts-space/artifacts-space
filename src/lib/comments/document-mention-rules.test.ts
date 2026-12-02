@@ -4,7 +4,7 @@ import { MENTION_BLOCK_MAX } from "./config";
 import { addedMentions, documentMentionMissMessage, documentMentionReach, documentMentionReportOf, documentMentionStep, mentionBlock } from "./document-mention-rules";
 import type { MentionCandidate } from "./rules";
 
-const ada: MentionCandidate = { handle: "ada", userId: "u-ada", kind: "person", canView: true, isArtifactAuthor: false, sharesTeamWithWriter: true, muted: false };
+const ada: MentionCandidate = { handle: "ada", userId: "u-ada", kind: "person", canView: true, isArtifactAuthor: false, sharesTeamWithWriter: true, outsideArtifactTeam: false, muted: false };
 const helper: MentionCandidate = { ...ada, handle: "helper", userId: "u-helper", kind: "agent" };
 const person = { userId: "u-me", kind: "person" as const, muted: false };
 const agentWriter = { userId: "u-bot", kind: "agent" as const, muted: false };
@@ -24,6 +24,22 @@ describe("documentMentionReach", () => {
     expect(unknown).toEqual({ reach: "none", miss: "unknown" });
     expect(stranger).toEqual(unknown);
     expect(documentMentionReach({ ...ada, sharesTeamWithWriter: false, canView: false }, person)).toEqual(unknown);
+  });
+
+  it("should reach nobody, now or later, for a teammate who is not in the team the artifact is shared in, and say why", () => {
+    const fromAnotherTeam = { ...ada, outsideArtifactTeam: true };
+    expect(documentMentionReach(fromAnotherTeam, person)).toEqual({ reach: "none", miss: "other_team" });
+    expect(documentMentionReach({ ...fromAnotherTeam, canView: false }, person), "never 'later': sharing it with them is not what holds it back").toEqual({ reach: "none", miss: "other_team" });
+    expect(documentMentionReportOf([fromAnotherTeam], person)).toEqual({
+      reaches: [],
+      onceTheyCanRead: [],
+      notNotified: [{ handle: "ada", message: "@ada will not be notified. They are not in the team this artifact is shared in. A mention here reaches only that team's members and the artifact's author." }],
+    });
+  });
+
+  it("should give a stranger outside the artifact's team the unknown-handle words, never the other-team ones", () => {
+    expect(documentMentionReach({ ...ada, sharesTeamWithWriter: false, outsideArtifactTeam: true }, person)).toEqual({ reach: "none", miss: "unknown" });
+    expect(documentMentionMissMessage("ada", "other_team")).not.toBe(documentMentionMissMessage("ada", "unknown"));
   });
 
   it("should never let an agent's save reach an agent, nor anyone reach a muted agent", () => {

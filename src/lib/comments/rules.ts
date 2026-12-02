@@ -87,6 +87,12 @@ export interface MentionCandidate {
   isArtifactAuthor: boolean;
   /** The writer and this user share at least one team. */
   sharesTeamWithWriter: boolean;
+  /**
+   * The artifact's mentions stay inside a team (mentionTeamOf) and this user
+   * is not in it. False wherever no team holds them: an artifact in
+   * Personal, and a writer from outside the artifact's team.
+   */
+  outsideArtifactTeam: boolean;
   /** For agents: muted by its team or in this thread. */
   muted: boolean;
 }
@@ -98,13 +104,36 @@ export interface MentionCandidate {
  * the artifact's author or a teammate of the writer, who cannot see the
  * artifact (or, for a comment, its comments) yet. The writer knows their
  * teammates already, so saying so tells them nothing new and says what to do.
+ * `other_team`: a teammate of the writer who is not in the team the artifact
+ * is shared in (mentionTeamOf). Only ever said of the writer's own teammate,
+ * to a member of the artifact's team, so it names nobody new either.
  */
-export type MentionRefusal = "not_visible" | "cannot_see" | "muted" | "loop_limit" | "too_many";
+export type MentionRefusal = "not_visible" | "other_team" | "cannot_see" | "muted" | "loop_limit" | "too_many";
+
+/**
+ * The team an artifact's mentions stay inside, or null when none holds
+ * them. An artifact shared inside a shared team (team, link, or public
+ * through it: its home) is that team's, so a member who writes there
+ * reaches only the team's members and the artifact's author, whoever else
+ * they share a team with (the owner, 2 Dec 2026: "I am in one team and
+ * other teams' members show", "it should be shared inside that team").
+ * Null for a private artifact, one that names no team or a personal team
+ * (its home is Personal), and for a writer who is not in the team: someone
+ * outside it never reaches its members by the team, only their own
+ * teammates who can read the artifact, as before.
+ */
+export function mentionTeamOf(artifact: { visibility: string; teamId: string | null }, teamIsShared: boolean, writerTeams: ReadonlySet<string>): string | null {
+  if (artifact.visibility === "private" || artifact.teamId === null || !teamIsShared) return null;
+  return writerTeams.has(artifact.teamId) ? artifact.teamId : null;
+}
 
 export interface MentionDecision {
   deliver: { handle: string; userId: string; kind: AuthorKind }[];
   refused: { handle: string; reason: MentionRefusal; message: string }[];
 }
+
+/** Why a teammate from another team is not reached, for a comment's notice and a document's report alike. */
+export const OTHER_TEAM_WORDS = "They are not in the team this artifact is shared in. A mention here reaches only that team's members and the artifact's author.";
 
 /** The notice the writer sees for a refused mention. Unknown handles read the same as people outside the writer's teams. */
 export function refusalMessage(handle: string, reason: MentionRefusal): string {
@@ -114,8 +143,21 @@ export function refusalMessage(handle: string, reason: MentionRefusal): string {
   if (reason === "loop_limit") {
     return `${who} Agents posted ${String(AGENT_LOOP_LIMIT)} comments in a row in this thread. A person must post before agents can be mentioned again.`;
   }
+  if (reason === "other_team") return `${who} ${OTHER_TEAM_WORDS}`;
   if (reason === "cannot_see") return `${who} They cannot see this artifact's comments yet. Share the artifact with them, then mention them again.`;
   return `${who} Nobody you can mention has this handle. Mention the artifact's author or a teammate by their exact @handle, not their name.`;
+}
+
+/**
+ * Whether the writer may name this user at all: the artifact's author
+ * always, and otherwise a teammate, who on an artifact shared inside the
+ * writer's team must be in that team.
+ */
+function outOfReach(candidate: MentionCandidate): "not_visible" | "other_team" | null {
+  if (!candidate.userId) return "not_visible";
+  if (candidate.isArtifactAuthor) return null;
+  if (!candidate.sharesTeamWithWriter) return "not_visible";
+  return candidate.outsideArtifactTeam ? "other_team" : null;
 }
 
 /**
@@ -123,8 +165,9 @@ export function refusalMessage(handle: string, reason: MentionRefusal): string {
  * suggestions use this too, so they list only people and agents a mention reaches.
  */
 export function mentionRefusal(candidate: MentionCandidate, loopLimited: boolean): MentionRefusal | null {
-  const reachable = candidate.isArtifactAuthor || candidate.sharesTeamWithWriter;
-  if (!candidate.userId || !reachable) return "not_visible";
+  const notTheirs = outOfReach(candidate);
+  // Before "cannot see": sharing the artifact with them would not help while it stays in this team.
+  if (notTheirs) return notTheirs;
   if (!candidate.canView) return "cannot_see";
   if (candidate.kind === "agent" && candidate.muted) return "muted";
   if (candidate.kind === "agent" && loopLimited) return "loop_limit";
@@ -133,7 +176,8 @@ export function mentionRefusal(candidate: MentionCandidate, loopLimited: boolean
 
 /**
  * Decides which mentions land. A mention lands when the mentioned user exists,
- * can view the artifact, and is its author or a teammate of the writer. Agents
+ * can view the artifact, and is its author or a teammate of the writer (on an
+ * artifact shared inside the writer's team, a member of that team). Agents
  * must also not be muted, and agent-to-agent loops stop at the loop limit.
  * Mentioning yourself is ignored. Anything past the per-comment cap is refused.
  */
