@@ -72,11 +72,38 @@ describe("artifacts_views", () => {
     expect(mocks.loadViewStats).not.toHaveBeenCalled();
   });
 
-  it("should refuse a range other than 30 or 90 days", async () => {
-    mocks.getEditableArtifact.mockResolvedValue({ id: "artifact-1", visibility: "public" });
+  it.each([365, 45, 30.5, 0])("should refuse %d days, a range other than 30 or 90, without reading the artifact", async (days) => {
+    mocks.getEditableArtifact.mockResolvedValue({ id: "artifact-1", visibility: "public", userId: "agent-1", teamId: "team-1" });
     const client = await connect("agent-1");
-    const result = await client.callTool({ name: "artifacts_views", arguments: { id: publicId, days: 365 } });
+    const result = await client.callTool({ name: "artifacts_views", arguments: { id: publicId, days } });
     expect(result.isError).toBe(true);
+    expect(mocks.getEditableArtifact).not.toHaveBeenCalled();
     expect(mocks.loadViewStats).not.toHaveBeenCalled();
+  });
+
+  it("should say which ranges exist when the number is a whole one between them", async () => {
+    const client = await connect("agent-1");
+    const result = await client.callTool({ name: "artifacts_views", arguments: { id: publicId, days: 45 } });
+    expect(JSON.stringify(result.content)).toMatch(/`days` is 30 or 90/);
+  });
+
+  it("should read 90 days when asked", async () => {
+    mocks.getEditableArtifact.mockResolvedValue({ id: "artifact-1", visibility: "public", userId: "agent-1", teamId: "team-1" });
+    const client = await connect("agent-1");
+    const result = await client.callTool({ name: "artifacts_views", arguments: { id: publicId, days: 90 } });
+    expect(result.isError).toBeFalsy();
+    expect(mocks.loadViewStats).toHaveBeenCalledWith(expect.anything(), 90);
+  });
+
+  it("should name the ranges in the tool's description as the field does", async () => {
+    const client = await connect("agent-1");
+    const { tools } = await client.listTools();
+    expect(tools[0]?.description).toContain("over the last 30 or 90 days (UTC)");
+  });
+
+  it("should list the range as a whole number, not as number choices", async () => {
+    const client = await connect("agent-1");
+    const { tools } = await client.listTools();
+    expect(tools[0]?.inputSchema.properties?.days).toEqual({ type: "integer", minimum: 30, maximum: 90, default: 30, description: "30 or 90. Any other number is refused." });
   });
 });

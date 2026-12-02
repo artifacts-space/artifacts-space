@@ -76,6 +76,37 @@ async function connect(access: McpAccess) {
   return { client, tools, names: tools.map((tool) => tool.name).sort() };
 }
 
+/** The keys whose value maps names to schemas, so a name such as "const" there is not a keyword. */
+const schemaMaps = new Set(["properties", "patternProperties", "$defs", "definitions"]);
+/** The keys whose value is data, not a schema. */
+const dataKeys = new Set(["default", "examples"]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isStringChoice(key: string, value: unknown) {
+  if (key === "const") return typeof value === "string";
+  return Array.isArray(value) && value.every((choice) => typeof choice === "string");
+}
+
+/**
+ * The paths of every `const` and `enum` in a JSON schema that holds a value
+ * other than a string. Gemini's function declarations take string choices
+ * only and refuse the whole request, every tool with it, for one number.
+ */
+function nonStringChoices(schema: unknown, path: string): string[] {
+  if (Array.isArray(schema)) return schema.flatMap((item, index) => nonStringChoices(item, `${path}[${String(index)}]`));
+  if (!isRecord(schema)) return [];
+  return Object.entries(schema).flatMap(([key, value]) => {
+    const here = `${path}.${key}`;
+    if (dataKeys.has(key)) return [];
+    if (key === "const" || key === "enum") return isStringChoice(key, value) ? [] : [here];
+    if (schemaMaps.has(key) && isRecord(value)) return Object.entries(value).flatMap(([name, inner]) => nonStringChoices(inner, `${here}.${name}`));
+    return nonStringChoices(value, here);
+  });
+}
+
 afterEach(async () => {
   await Promise.all(closers.splice(0).map((close) => close()));
 });
@@ -149,6 +180,23 @@ describe("gateTools", () => {
     const server = new McpServer({ name: "test", version: "1.0.0" });
     const gated = gateTools(server, "full");
     expect(() => gated.registerTool("artifacts_delete", { annotations: { readOnlyHint: true } }, () => ({ content: [] }))).toThrow(/sets its own annotations/);
+  });
+});
+
+describe("tool input schemas", () => {
+  it("should find a number or boolean choice when a schema holds one, and pass a property that is only named like a keyword", () => {
+    const schema = z.toJSONSchema(z.object({
+      days: z.union([z.literal(30), z.literal(90)]).optional().default(30),
+      on: z.literal(true),
+      kind: z.enum(["a", "b"]),
+      const: z.string(),
+    }), { io: "input" });
+    expect(nonStringChoices(schema, "tool")).toEqual(["tool.properties.days.anyOf[0].const", "tool.properties.days.anyOf[1].const", "tool.properties.on.const"]);
+  });
+
+  it("should offer only string choices in every tool's input, because Gemini refuses a request that lists any other", async () => {
+    const { tools } = await connect("full");
+    expect(tools.flatMap((tool) => nonStringChoices(tool.inputSchema, tool.name))).toEqual([]);
   });
 });
 
