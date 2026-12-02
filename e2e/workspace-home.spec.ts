@@ -173,6 +173,39 @@ test("should keep an artifact in Personal when a link is approved by the persona
   await expect(allCount(page)).toContainText("39");
 });
 
+test("should hold the artifact's link with Copy link in the Share dialog at every level, and say who it opens for while that is not everyone", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  // Note 2 is private.
+  await openNote2(page);
+  const dialog = await openShare(page, "Note 2");
+  const link = dialog.getByRole("group", { name: "Copy link" });
+  const note = dialog.locator("[data-slot=share-link-note]");
+  // The fixture gives the editor the origin "http://localhost"; the app gives it the site's own.
+  await expect(link).toContainText(`http://localhost/artifact/${NOTE_2}`);
+  await expect(note).toHaveText("Only you can open this link. Share the artifact to let others open it.");
+  // A level picked and not saved opens the link for nobody new, so the words stay.
+  await dialog.getByRole("radiogroup", { name: "Who can read it" }).getByRole("radio", { name: /^Link/ }).click();
+  await expect(note).toHaveText("Only you can open this link. Share the artifact to let others open it.");
+  await expectNoAxeViolations(dialog);
+  await page.evaluate(() => navigator.clipboard.writeText("before the copy"));
+  await link.getByRole("button", { name: "Copy link" }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`http://localhost/artifact/${NOTE_2}`);
+
+  // Saved as a link, it opens for anyone who has it: the link stays and the caution goes.
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+  const again = await openShare(page, "Note 2");
+  await expect(again.getByRole("group", { name: "Copy link" })).toContainText(`http://localhost/artifact/${NOTE_2}`);
+  await expect(again.locator("[data-slot=share-link-note]")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Note 6 is shared with Design: the words name the team.
+  await page.goto("/dev/workspace?scopes=1&team=fixture-shared-0&artifact=fixtureworkspacenote05");
+  const team = await openShare(page, "Note 6");
+  await expect(team.getByRole("group", { name: "Copy link" })).toContainText("http://localhost/artifact/fixtureworkspacenote05");
+  await expect(team.locator("[data-slot=share-link-note]")).toHaveText("Only members of Design can open this link.");
+});
+
 test("should list a team's artifact only in the team's workspace, and name the team on its row when a link opens it in Personal", async ({ page }) => {
   // Note 6 is the viewer's own, shared with Design: Personal does not list it.
   await page.goto("/dev/workspace?scopes=1");

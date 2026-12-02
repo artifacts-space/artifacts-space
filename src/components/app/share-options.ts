@@ -15,6 +15,18 @@ export function visibilityLabel(visibility: ArtifactVisibility) {
   return visibilityOptions.find((option) => option.value === visibility)?.title ?? visibility;
 }
 
+/**
+ * Who an artifact's link opens for at the level it has now, said under the
+ * link in the Share dialog. Null where the link opens for anyone who has
+ * it. It reads the saved level, never the one picked in the dialog: a link
+ * copied before Save still opens only for these people.
+ */
+export function linkReachNote(visibility: ArtifactVisibility, teamName: string | null): string | null {
+  if (visibility === "private") return "Only you can open this link. Share the artifact to let others open it.";
+  if (visibility === "team") return `Only members of ${teamName ?? "its team"} can open this link.`;
+  return null;
+}
+
 /** Teams that can carry this level: shared teams for team sharing; any team approves link or public. */
 export function teamsFor(visibility: ArtifactVisibility, teams: readonly ShareTeam[]) {
   if (visibility === "private") return [];

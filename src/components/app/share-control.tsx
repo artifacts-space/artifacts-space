@@ -29,7 +29,7 @@ import { SearchEnginesPicker } from "./search-engines-picker";
 import { searchChangeAfterSave, searchSwitchState, type SearchSwitchState } from "./search-options";
 import { useShareActions, type ShareActions } from "./share-actions";
 import { announceShareSave } from "./share-announce";
-import { choiceOutcome, outcomeText, ruleTeamFor, selectedTeamLabel, teamLabel, teamsFor, visibilityLabel, visibilityOptions } from "./share-options";
+import { choiceOutcome, linkReachNote, outcomeText, ruleTeamFor, selectedTeamLabel, teamLabel, teamsFor, visibilityLabel, visibilityOptions } from "./share-options";
 import { useShareTeams, type ShareTeam } from "./share-teams-context";
 import { announceSharingChanged } from "./sharing-events";
 import { useShareChoice } from "./use-share-choice";
@@ -193,6 +193,21 @@ async function saveChoice(artifact: ShareableArtifactDto, choice: SaveChoice, ac
   return search;
 }
 
+/**
+ * The artifact's link with "Copy link", at every level: the dialog is where
+ * people look for it. Under it, who it opens for now, while that is not
+ * everyone who has it.
+ */
+function ShareLink({ artifact, shareUrl, teams }: { artifact: ShareableArtifactDto; shareUrl: string; teams: readonly ShareTeam[] }) {
+  const note = linkReachNote(artifact.visibility, teams.find((team) => team.id === artifact.teamId)?.name ?? null);
+  return (
+    <div className="grid gap-1.5">
+      <ValueField value={shareUrl} copyLabel={COPY_LINK_LABEL} valueName="Link" />
+      {note ? <p data-slot="share-link-note" className="text-sm leading-5 text-muted-foreground">{note}</p> : null}
+    </div>
+  );
+}
+
 /** What a custom Share button needs: the level now, whether a change waits for approval, and how to open the dialog. */
 export interface ShareTriggerProps {
   visibility: ArtifactVisibility;
@@ -241,7 +256,6 @@ export function ShareControl({ artifact, shareUrl, onUpdated, renderTrigger = Wo
   const searchState = searchSwitchState({ current: artifact.visibility, visibility, team });
   const [saving, setSaving] = useState(false);
   const waiting = artifact.pendingSharing !== null || artifact.pendingEdit !== null || artifact.pendingComments !== null;
-  const live = artifact.visibility === "link" || artifact.visibility === "public";
   const move = choiceMove(artifact, visibility, teamId, teams);
 
   async function save() {
@@ -282,9 +296,7 @@ export function ShareControl({ artifact, shareUrl, onUpdated, renderTrigger = Wo
             <SearchEnginesPicker state={searchState} checked={showInSearch} onChange={choice.chooseShowInSearch} />
             <CommentsPicker visibility={visibility} team={team} value={comments} onChange={choice.chooseComments} />
             <ShareOutcome artifact={artifact} visibility={visibility} team={team} comments={comments} move={move} />
-            {live ? (
-              <ValueField value={shareUrl} copyLabel={COPY_LINK_LABEL} />
-            ) : null}
+            <ShareLink artifact={artifact} shareUrl={shareUrl} teams={teams} />
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => { setOpen(false); }}>Cancel</Button>

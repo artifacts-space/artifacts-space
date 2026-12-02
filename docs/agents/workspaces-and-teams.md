@@ -59,7 +59,10 @@ public artifact approved by the personal team stays Personal.
   team it moves to, and turns private when it moves back to Personal; a
   link or public one keeps its level, with the new home's team (the
   personal team for Personal) as its approver, so a move never takes a
-  page offline. The Share dialog is still where the level changes.
+  page offline. The Share dialog is still where the level changes. The
+  row's menu is named "Options" (it was "Move" until it also took "Copy
+  link", its first item, on 2 Dec 2026): it copies the artifact's link
+  without opening the artifact.
   The move keeps the comments setting where the server lets it apply with
   the move; only "anyone signed in" that would wait for an approval in a
   shared team becomes "team members". A kept setting can still mean other

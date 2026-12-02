@@ -34,7 +34,7 @@ export function TokenRevealDialog({
           <DialogTitle className="pr-8 leading-6">{title}</DialogTitle>
           <DialogDescription className="leading-6">{description}</DialogDescription>
         </DialogHeader>
-        <ValueField value={token} label={TOKEN_ENV_VAR} secret copyLabel="Copy token" />
+        <ValueField value={token} label={TOKEN_ENV_VAR} secret copyLabel="Copy token" valueName="Token" />
         <TokenSetupTabs token={token} origin={origin} />
         <DialogFooter className="sm:flex-col">
           <Button variant="outline" size="lg" className="w-full" onClick={onClose}>I’ve saved this token</Button>

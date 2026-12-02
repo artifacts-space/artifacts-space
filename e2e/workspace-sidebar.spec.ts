@@ -56,6 +56,21 @@ test.describe("desktop", () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("http://localhost/artifact/fixtureworkspace0000ui");
   });
 
+  test("should copy an artifact's link from its row's menu in the sidebar, without opening the artifact", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openWorkspace(page);
+    await page.evaluate(() => navigator.clipboard.writeText("before the copy"));
+    const row = page.getByRole("complementary", { name: "Workspace" }).locator("li").filter({ has: slot(page, "artifact-title").getByText("Note 3", { exact: true }) });
+    await row.getByRole("button", { name: "Options", exact: true }).click();
+    const menu = page.getByRole("menu", { name: "Options" });
+    await expect(menu.getByRole("menuitem").first(), "Copy link comes first").toHaveText("Copy link");
+    await menu.getByRole("menuitem", { name: "Copy link" }).click();
+    await expect(page.getByText("Copied the link.")).toBeVisible();
+    // The row's link is the page's own origin and the artifact's public id: Note 3 is "fixtureworkspacenote02".
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${new URL(page.url()).origin}/artifact/fixtureworkspacenote02`);
+    await expect(slot(page, "artifact-link"), "the open artifact stays open").toHaveText("fixturew");
+  });
+
   test("should leave / to an open dialog or menu instead of pulling focus to the search", async ({ page }) => {
     await openWorkspace(page);
     // By its label, not its role: an open modal hides the rest of the page from the accessibility tree.
@@ -227,7 +242,7 @@ test.describe("phone", () => {
     const targets = [
       tree.getByRole("button", { name: "Hide the artifacts in Design" }),
       tree.getByRole("button", { name: "Options for Design" }),
-      tree.getByRole("button", { name: "Move", exact: true }).first(),
+      tree.getByRole("button", { name: "Options", exact: true }).first(),
       tree.getByRole("button", { name: "New project" }),
       tree.getByRole("button", { name: "Close every project" }),
       slot(page, "save-status").getByRole("button", { name: "Copy link" }),
