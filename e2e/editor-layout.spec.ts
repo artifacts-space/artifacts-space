@@ -163,13 +163,16 @@ test("should switch between System, Light, and Dark from Theme in the header's M
   await expectNoAxeViolations(choices);
   await choices.getByRole("menuitemradio", { name: "Dark" }).click();
   await expect(html).toHaveClass(/\bdark\b/);
-  // The menu stays open, so the page is seen to change, and the choice is stored where the footer's switch reads it.
+  // The menu stays open, so the page is seen to change.
   await expect(choices.getByRole("menuitemradio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
-  expect(await page.evaluate(() => window.localStorage.getItem("theme"))).toBe("dark");
   await expectNoAxeViolations(choices);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
+  // The choice is kept: the browser prefers light here, and the page still comes back dark.
+  await page.reload();
+  await expect(html).toHaveClass(/\bdark\b/);
+  await expect(moreActions(page)).toBeEnabled();
 
   // The keyboard: End reaches Theme, Right opens it, the arrows move, Enter chooses, and Escape steps back out to the button.
   await moreActions(page).focus();

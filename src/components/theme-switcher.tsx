@@ -2,23 +2,13 @@
 
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
-import { IconDeviceDesktop, IconMoon, IconSun, type Icon } from "@tabler/icons-react";
 import { useTheme } from "next-themes";
 import { useSyncExternalStore } from "react";
 
+import { themeOptions } from "@/components/theme-choice-options";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { isThemeChoice, toThemeChoice, type ThemeChoice } from "@/lib/theme-choice";
+import { isThemeChoice, themeChoices, toThemeChoice } from "@/lib/theme-choice";
 import { cn } from "@/lib/utils";
-
-/**
- * The theme choices as controls draw them. `label` names a choice that
- * stands alone as an icon; `name` is the word for it under a "Theme" heading.
- */
-export const themeOptions: readonly { value: ThemeChoice; name: string; label: string; Icon: Icon }[] = [
-  { value: "system", name: "System", label: "System theme", Icon: IconDeviceDesktop },
-  { value: "light", name: "Light", label: "Light theme", Icon: IconSun },
-  { value: "dark", name: "Dark", label: "Dark theme", Icon: IconMoon },
-];
 
 const frameClass = "inline-flex shrink-0 items-center gap-0.5 rounded-lg border bg-background p-0.5";
 const optionClass =
@@ -35,9 +25,10 @@ function useMounted() {
 function ThemeSwitcherPlaceholder({ className }: { className?: string | undefined }) {
   return (
     <div aria-hidden="true" className={cn(frameClass, className)} data-theme-switcher="placeholder">
-      {themeOptions.map(({ value, Icon }) => (
-        <span key={value} className={optionClass}><Icon /></span>
-      ))}
+      {themeChoices.map((value) => {
+        const { Icon } = themeOptions[value];
+        return <span key={value} className={optionClass}><Icon /></span>;
+      })}
     </div>
   );
 }
@@ -61,25 +52,28 @@ export function ThemeSwitcher({ className }: { className?: string }) {
       className={cn(frameClass, className)}
       data-theme-switcher=""
     >
-      {themeOptions.map(({ value, label, Icon }) => (
-        <Tooltip key={value}>
-          <TooltipTrigger
-            render={
-              <Radio.Root
-                value={value}
-                aria-label={label}
-                className={cn(
-                  optionClass,
-                  "cursor-pointer hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-checked:bg-muted data-checked:text-foreground",
-                )}
-              />
-            }
-          >
-            <Icon aria-hidden="true" />
-          </TooltipTrigger>
-          <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
-      ))}
+      {themeChoices.map((value) => {
+        const { label, Icon } = themeOptions[value];
+        return (
+          <Tooltip key={value}>
+            <TooltipTrigger
+              render={
+                <Radio.Root
+                  value={value}
+                  aria-label={label}
+                  className={cn(
+                    optionClass,
+                    "cursor-pointer hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-checked:bg-muted data-checked:text-foreground",
+                  )}
+                />
+              }
+            >
+              <Icon aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipContent>{label}</TooltipContent>
+          </Tooltip>
+        );
+      })}
     </RadioGroup>
   );
 }
