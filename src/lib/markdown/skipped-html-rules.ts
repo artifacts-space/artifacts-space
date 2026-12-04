@@ -3,16 +3,17 @@ import { unified } from "unified";
 
 import { markdownSyntaxPlugins } from "./syntax-plugins";
 
-import { isPlaceholderTag } from "./placeholder-tags";
-
 /*
  * Raw HTML in Markdown that the read view skips (MarkdownView renders with
  * `skipHtml`), found with the same reading: remark with the read view's
  * syntax plugins, so a `<br>` in a table cell and a block color comment,
  * which those plugins read, are never counted. HTML comments are left out
- * too: they are written to stay hidden. Placeholder tags such as `<name>`
- * read as text (placeholder-tags.ts). MCP write results report what is left
- * (`skippedHtml`), so an agent learns why part of its text does not show.
+ * too: they are written to stay hidden. A placeholder such as `<name>` is
+ * text before this rule sees it: the read view's own plugin
+ * (remark-placeholder-tags.ts) turns a lone one into text. One after a
+ * comment is skipped with the comment, so it is counted. MCP write results
+ * report what is left (`skippedHtml`), so an agent learns why part of its
+ * text does not show.
  */
 
 /** One skipped tag and the lines it was found on. */
@@ -50,8 +51,6 @@ const leadingComments = /^(?:<!--[\s\S]*?(?:-->|$)\s*)+/u;
  * comment is still found.
  */
 function tagOf(value: string): string | null {
-  // Only a node that is one placeholder and nothing else reads as text; after a comment it is skipped with it.
-  if (isPlaceholderTag(value.trim())) return null;
   const trimmed = value.trim().replace(leadingComments, "");
   if (!trimmed) return null;
   const name = tagName.exec(trimmed)?.[1];
