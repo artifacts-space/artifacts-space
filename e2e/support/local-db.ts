@@ -112,6 +112,27 @@ export async function cleanUp(publicIds: readonly string[], userIds: readonly st
   pool = null;
 }
 
+/**
+ * Records a finished page file of an HTML artifact (no bytes in storage: the page need not ask for it) and returns
+ * its id. Files recorded in one test share their attach time to the millisecond or nearly, as files attached in one call do.
+ */
+export async function attachTestPageFile(publicId: string, userId: string, pagePath: string): Promise<string> {
+  const id = randomUUID();
+  const filename = pagePath.split("/").at(-1) ?? pagePath;
+  await db().query(
+    `insert into artifact_file (id, uploader_id, artifact_id, key, filename, content_type, size, status, attached_at, page_path)
+     select $1, $2, id, $3, $4, 'text/css', 12, 'ready', date_trunc('minute', now()), $5 from artifact where public_id = $6`,
+    [id, userId, `files/${id}/${filename}`, filename, pagePath, publicId],
+  );
+  return id;
+}
+
+/** Deletes the file rows of these artifacts: deleting an artifact only detaches them. Call it before cleanUp. */
+export async function deleteFilesOf(publicIds: readonly string[]): Promise<void> {
+  if (!localDatabaseEnabled() || publicIds.length === 0) return;
+  await db().query(`delete from artifact_file where artifact_id in (select id from artifact where public_id = any($1))`, [publicIds]);
+}
+
 /** Whether a file row still exists. */
 export async function fileRowExists(id: string): Promise<boolean> {
   const result = await db().query(`select 1 from artifact_file where id = $1`, [id]);

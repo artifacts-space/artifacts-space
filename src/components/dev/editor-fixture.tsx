@@ -142,9 +142,16 @@ function FixtureEditor({ late, ...props }: FixtureEditorProps) {
   return <PageInlineEditor artifact={props.artifact} reviewed={false} onSaved={props.onSaved} save={props.save} signalEditing={keepSignalInTab}>{props.children}</PageInlineEditor>;
 }
 
-/** The body, through the artifact page's own piece (WaitingBody): a fixture that unlocks late waits as the page does for someone who may edit. */
+/**
+ * The body, through the artifact page's own piece (WaitingBody): a fixture
+ * that unlocks late waits as the page does for someone who may edit. Its
+ * read copy lists the files in the other order than the editable copy
+ * does, as two queries can for files attached in one call: a page with
+ * page files must not load again for that.
+ */
 function FixtureBody({ artifact, late }: { artifact: ArtifactDto; late: boolean }) {
-  const copy = { kind: artifact.kind, content: artifact.content, language: "", title: artifact.title, files: artifact.files, pageKey: artifact.publicId };
+  const files = late ? [...artifact.files].reverse() : artifact.files;
+  const copy = { kind: artifact.kind, content: artifact.content, language: "", title: artifact.title, files, pageKey: artifact.publicId };
   return (
     <WaitingBody viewer={{ canEdit: late, versionId: null }} copy={copy}>
       <ArtifactView kind={artifact.kind} content={artifact.content} title={artifact.title} language="" files={artifact.files} />

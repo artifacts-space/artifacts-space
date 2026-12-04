@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { expect, test } from "./support/test";
 
-import { cleanUp, createTestArtifact, localDatabaseEnabled, localDatabaseSkipReason, readyDevUser } from "./support/local-db";
+import { attachTestPageFile, cleanUp, createTestArtifact, deleteFilesOf, localDatabaseEnabled, localDatabaseSkipReason, readyDevUser } from "./support/local-db";
 
 /**
  * An editor's web page on the real artifact page, against a real database.
@@ -21,6 +21,7 @@ test.skip(!localDatabaseEnabled(), localDatabaseSkipReason);
 const created: string[] = [];
 
 test.afterAll(async () => {
+  await deleteFilesOf(created);
   await cleanUp(created, []);
 });
 
@@ -49,6 +50,13 @@ async function holdActions(page: Page, path: string): Promise<{ open: () => void
     await route.continue();
   });
   return gate;
+}
+
+declare global {
+  interface Window {
+    /** How many page frames this page has built so far (the test's init script counts them). */
+    pageFramesBuilt?: () => number;
+  }
 }
 
 test("should load an editor's web page once, in the place the server drew it, when editing unlocks", async ({ page }, testInfo) => {
@@ -113,4 +121,40 @@ test("should send an editor's JSON colored by the server, under Edit source, and
   expect(await json.evaluate((now, was) => now === was, view), "the view the server drew is still the view").toBe(true);
   expect(await colored.first().evaluate((now, was) => now === was, token), "and its colors never left: the same colored word is there").toBe(true);
   expect(await json.boundingBox(), "the JSON did not move").toEqual(before);
+});
+
+test("should build one frame for an editor's web page with page files, under its files address, when editing unlocks", async ({ page }, testInfo) => {
+  await page.goto("/api/dev/sign-in");
+  await page.waitForURL(/\/app/);
+  const userId = await readyDevUser();
+  const publicId = await createTestArtifact({ userId, title: `Files once ${testInfo.project.name}`, content: counterPage, visibility: "private", theme: null, kind: "html" });
+  created.push(publicId);
+  // Several files attached at one time: the read view and the editable copy list them in two queries, in an order nothing fixes.
+  for (const pagePath of ["css/site.css", "css/theme.css", "js/app.js", "js/data.js"]) await attachTestPageFile(publicId, userId, pagePath);
+  // No holding back here. A page with page files asks the server for its files address before its frame starts, the
+  // browser sends a page's server actions one at a time, and the dev server runs each effect twice: held back, the
+  // editable copy would hold the address behind it. So the test counts instead: every page frame the page ever
+  // builds, from before its first script, and every document a frame loads. The address is asked for before the
+  // editable copy, so the frame is there before editing unlocks; a second one after it is the bug.
+  await page.addInitScript(() => {
+    const built = new Set<Element>();
+    window.pageFramesBuilt = () => built.size;
+    new MutationObserver(() => {
+      for (const frame of document.querySelectorAll("iframe[data-slot=page-frame]")) built.add(frame);
+    }).observe(document, { childList: true, subtree: true });
+  });
+  const frameLoads: string[] = [];
+  page.on("request", (request) => {
+    if (request.isNavigationRequest() && request.frame() !== page.mainFrame()) frameLoads.push(new URL(request.url()).pathname);
+  });
+
+  await page.goto(`/artifact/${publicId}`);
+  await expect(page.getByRole("button", { name: "Edit source" }), "the editable copy has arrived").toBeEnabled();
+  await expect(page.locator(`${frameSelector}[data-page-shown]`)).toBeVisible();
+  await expect(page.locator(frameSelector), "the page runs under its files address").toHaveAttribute("src", /\/f\/[^/]+\/index\.html$/);
+  const shown = page.frameLocator(frameSelector);
+  await shown.getByRole("button", { name: "Add one" }).click();
+  await expect(shown.locator("#count")).toHaveText("1");
+  expect(await page.evaluate(() => window.pageFramesBuilt?.()), "the page built one frame, before and after editing unlocked").toBe(1);
+  expect(frameLoads, "and the frame document loaded once").toHaveLength(1);
 });

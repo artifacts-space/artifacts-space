@@ -156,9 +156,13 @@ on a second domain (`src/lib/page-host/rules.ts`).
     files are listed in: the read view and the editable copy list them in
     two queries, and files attached in one call share their times.
 
-  Tests: `e2e/html-artifact.spec.ts` (the three "editable copy" tests, on
-  `/dev/editor?unlock=late`) and `e2e/html-page-loads-once-db.spec.ts` on
-  the real page.
+  Tests: `e2e/html-artifact.spec.ts` (the tests on
+  `/dev/editor?unlock=late`, which starts locked; with `&files=1` the read
+  copy lists the page files in the other order than the editable copy)
+  and `e2e/html-page-loads-once-db.spec.ts` on the real page, with and
+  without page files. The server's lines are used only when they spell
+  the JSON exactly (`linesSpell`), since a code block draws its text from
+  its lines.
 - `PAGE_HOST` unset (and not `next dev`): no page runs, and `PageFrame`
   draws nothing (`usePagesCanRun`). Tests: `rules.test.ts`,
   `frame-document.test.ts`, `frame-document-pages.test.ts`,
