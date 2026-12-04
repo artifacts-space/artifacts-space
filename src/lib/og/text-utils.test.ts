@@ -30,6 +30,11 @@ describe("stripInlineMarkdown", () => {
   it("should drop HTML tags", () => {
     expect(stripInlineMarkdown("<b>bold</b> text")).toBe("bold text");
   });
+
+  it("should keep a placeholder tag as text when its name is not an HTML element", () => {
+    expect(stripInlineMarkdown('| Agents | post as "claude via <name>" |')).toBe('Agents post as "claude via <name>"');
+    expect(stripInlineMarkdown("Write \\<name> or <file id>")).toBe("Write <name> or <file id>");
+  });
 });
 
 describe("plainMarkdown", () => {

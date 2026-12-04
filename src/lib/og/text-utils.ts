@@ -1,5 +1,7 @@
 /** Small text helpers for social preview images, where nothing can scroll or wrap freely. */
 
+import { isPlaceholderTag } from "@/lib/markdown/placeholder-tags";
+
 const ellipsis = "…";
 
 /** `text` cut to at most `max` characters, ending in an ellipsis when cut. */
@@ -15,19 +17,21 @@ export function squash(text: string): string {
 }
 
 const fence = /^\s*(```|~~~)/;
-const inlineRules: readonly [RegExp, string][] = [
+/** An HTML tag is dropped, but a placeholder such as `<name>` is text (placeholder-tags.ts) and stays. */
+const dropTag = (tag: string): string => (isPlaceholderTag(tag) ? tag : "");
+const inlineRules: readonly [RegExp, string | ((match: string) => string)][] = [
   [/<!--[\s\S]*?-->/g, ""],
   [/!\[([^\]]*)\]\([^)]*\)/g, "$1"],
   [/\[([^\]]+)\]\([^)]*\)/g, "$1"],
   [/\[([^\]]+)\]\[[^\]]*\]/g, "$1"],
   [/<(https?:\/\/[^>]+)>/g, "$1"],
   [/<br\s*\/?>/gi, " "],
-  [/<\/?[a-zA-Z][^>]*>/g, ""],
+  [/<\/?[a-zA-Z][^>]*>/g, dropTag],
   [/`([^`]*)`/g, "$1"],
   [/(\*\*|__)(.+?)\1/g, "$2"],
   [/(\*|_)(.+?)\1/g, "$2"],
   [/~~(.+?)~~/g, "$1"],
-  [/\\([\\`*_{}[\]()#+\-.!|>~])/g, "$1"],
+  [/\\([\\`*_{}[\]()#+\-.!|<>~])/g, "$1"],
 ];
 const blockPrefix = /^\s{0,3}(?:>\s?)*(?:[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)?/;
 const heading = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/;
@@ -39,7 +43,7 @@ const mediaLine = /^\s{0,3}(?:>\s?)*!\[[^\]]*\]\([^)]*\)\s*$/;
 /** Markdown inline syntax removed: links and images keep their text, emphasis and code marks go. */
 export function stripInlineMarkdown(text: string): string {
   let plain = text;
-  for (const [pattern, replacement] of inlineRules) plain = plain.replace(pattern, replacement);
+  for (const [pattern, replacement] of inlineRules) plain = typeof replacement === "string" ? plain.replace(pattern, replacement) : plain.replace(pattern, replacement);
   return squash(plain.replace(/\|/g, " "));
 }
 
