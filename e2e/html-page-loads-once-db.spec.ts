@@ -54,8 +54,8 @@ async function holdActions(page: Page, path: string): Promise<{ open: () => void
 
 declare global {
   interface Window {
-    /** How many page frames this page has built so far (the test's init script counts them). */
-    pageFramesBuilt?: () => number;
+    /** The page frames this page has built so far, and how many it had built when Edit source first worked (null until then). The test's init script counts them. */
+    pageFrames?: () => { built: number; atUnlock: number | null };
   }
 }
 
@@ -129,19 +129,23 @@ test("should build one frame for an editor's web page with page files, under its
   const userId = await readyDevUser();
   const publicId = await createTestArtifact({ userId, title: `Files once ${testInfo.project.name}`, content: counterPage, visibility: "private", theme: null, kind: "html" });
   created.push(publicId);
-  // Several files attached at one time: the read view and the editable copy list them in two queries, in an order nothing fixes.
+  // Several files with the same attach and creation times: the read view and the editable copy list them in two queries, in an order nothing fixes.
   for (const pagePath of ["css/site.css", "css/theme.css", "js/app.js", "js/data.js"]) await attachTestPageFile(publicId, userId, pagePath);
   // No holding back here. A page with page files asks the server for its files address before its frame starts, the
   // browser sends a page's server actions one at a time, and the dev server runs each effect twice: held back, the
   // editable copy would hold the address behind it. So the test counts instead: every page frame the page ever
-  // builds, from before its first script, and every document a frame loads. The address is asked for before the
-  // editable copy, so the frame is there before editing unlocks; a second one after it is the bug.
+  // builds, from before its first script, how many there were when Edit source first worked, and every document a
+  // frame loads. One frame built before the unlock, and still one after it: a second one is the bug.
   await page.addInitScript(() => {
     const built = new Set<Element>();
-    window.pageFramesBuilt = () => built.size;
+    let atUnlock: number | null = null;
+    window.pageFrames = () => ({ built: built.size, atUnlock });
+    const unlocked = () => [...document.querySelectorAll("button")].some((button) => button.textContent.trim() === "Edit source" && !button.disabled);
     new MutationObserver(() => {
+      // Before this change's frames are counted: the frames that were there when editing unlocked.
+      if (atUnlock === null && unlocked()) atUnlock = built.size;
       for (const frame of document.querySelectorAll("iframe[data-slot=page-frame]")) built.add(frame);
-    }).observe(document, { childList: true, subtree: true });
+    }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
   });
   const frameLoads: string[] = [];
   page.on("request", (request) => {
@@ -155,6 +159,7 @@ test("should build one frame for an editor's web page with page files, under its
   const shown = page.frameLocator(frameSelector);
   await shown.getByRole("button", { name: "Add one" }).click();
   await expect(shown.locator("#count")).toHaveText("1");
-  expect(await page.evaluate(() => window.pageFramesBuilt?.()), "the page built one frame, before and after editing unlocked").toBe(1);
+  // If the frame were only built after the unlock, one frame would prove nothing: `atUnlock` says it was there before.
+  expect(await page.evaluate(() => window.pageFrames?.()), "the page built one frame before editing unlocked, and none after").toEqual({ built: 1, atUnlock: 1 });
   expect(frameLoads, "and the frame document loaded once").toHaveLength(1);
 });

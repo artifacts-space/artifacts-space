@@ -112,17 +112,26 @@ export async function cleanUp(publicIds: readonly string[], userIds: readonly st
   pool = null;
 }
 
+/** The type a page file of this name is recorded with: by its extension, as an upload's would be. */
+function pageFileType(filename: string): string {
+  if (filename.endsWith(".css")) return "text/css";
+  if (filename.endsWith(".js")) return "text/javascript";
+  return "application/octet-stream";
+}
+
 /**
- * Records a finished page file of an HTML artifact (no bytes in storage: the page need not ask for it) and returns
- * its id. Files recorded in one test share their attach time to the millisecond or nearly, as files attached in one call do.
+ * Records a finished page file of an HTML artifact (no bytes in storage: the page must not ask for it) and returns
+ * its id. Every file recorded this way within one minute has the same attach time and the same creation time,
+ * exactly, as files attached in one call do. Files are listed by those two times, so nothing fixes the order two
+ * queries list these in: that tie is what the page-files tests are about.
  */
 export async function attachTestPageFile(publicId: string, userId: string, pagePath: string): Promise<string> {
   const id = randomUUID();
   const filename = pagePath.split("/").at(-1) ?? pagePath;
   await db().query(
-    `insert into artifact_file (id, uploader_id, artifact_id, key, filename, content_type, size, status, attached_at, page_path)
-     select $1, $2, id, $3, $4, 'text/css', 12, 'ready', date_trunc('minute', now()), $5 from artifact where public_id = $6`,
-    [id, userId, `files/${id}/${filename}`, filename, pagePath, publicId],
+    `insert into artifact_file (id, uploader_id, artifact_id, key, filename, content_type, size, status, attached_at, created_at, page_path)
+     select $1, $2, id, $3, $4, $5, 12, 'ready', date_trunc('minute', now()), date_trunc('minute', now()), $6 from artifact where public_id = $7`,
+    [id, userId, `files/${id}/${filename}`, filename, pageFileType(filename), pagePath, publicId],
   );
   return id;
 }
