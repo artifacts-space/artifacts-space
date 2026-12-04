@@ -149,8 +149,10 @@ test("should show another page of the site again when it loads again while its p
   await page.getByRole("link", { name: "Leave for the home page" }).click();
   await page.waitForURL((url) => url.pathname === "/");
   await expect(page.locator(frameSelector)).toBeHidden();
+  expect(inFrame, "the page's frame has a document to load again").not.toBeNull();
   const loadedAgain = page.waitForEvent("framenavigated", (navigated) => navigated === inFrame);
-  await inFrame?.evaluate(() => { location.reload(); });
+  // The reload can end the call that asked for it; `loadedAgain` is what says it happened.
+  await inFrame?.evaluate(() => { location.reload(); }).catch(() => undefined);
   await (await loadedAgain).waitForLoadState("load");
   await page.goBack();
   await page.waitForURL(here);
