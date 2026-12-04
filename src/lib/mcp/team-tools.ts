@@ -11,6 +11,7 @@ import { threadUrl } from "@/lib/comments/mention-email";
 import { servedAnchors, type ServedAnchors } from "@/lib/comments/served-anchors";
 import { createComment, deleteComment, listComments, updateComment } from "@/lib/comments/service";
 import type { CommentView } from "@/lib/comments/views";
+import { skippedHtmlField } from "@/lib/markdown/skipped-html-rules";
 import { teammatesAmong } from "@/lib/teams/teammates";
 import type { McpAccess } from "@/lib/oauth/scopes";
 import { siteUrl } from "@/lib/site-origin";
@@ -212,7 +213,7 @@ function registerCommentTools(server: ToolServer, userId: string) {
       respond(async () => {
         if (replyTo && quote !== undefined) throw new UserFacingError("A reply cannot have a quote. Leave out quote to reply, or leave out replyTo to start a new comment on those words.");
         const result = await createComment({ actorId: userId, publicId: artifact, body, parentId: replyTo, quote });
-        return { comment: await toMcpCommentResult(result.comment, userId, result.publicId), mentions: toMcpMentions(result.mentions) };
+        return { comment: await toMcpCommentResult(result.comment, userId, result.publicId), mentions: toMcpMentions(result.mentions), ...skippedHtmlField(body, "comment") };
       }),
   );
 }
@@ -239,7 +240,7 @@ function registerCommentChangeTools(server: ToolServer, userId: string) {
         const result = await updateComment({ actorId: userId, commentId, body });
         // An inline comment is told whether its words are still in the text the agent is served; toMcpComments shapes it in full (link included), with one teammates lookup.
         const [checked] = result.comment.anchor ? await toMcpComments(result.publicId, userId, [result.comment]) : [];
-        return { comment: checked ?? (await toMcpCommentResult(result.comment, userId, result.publicId)), mentions: toMcpMentions(result.mentions) };
+        return { comment: checked ?? (await toMcpCommentResult(result.comment, userId, result.publicId)), mentions: toMcpMentions(result.mentions), ...skippedHtmlField(body, "comment") };
       }),
   );
 

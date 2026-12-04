@@ -17,6 +17,9 @@ export interface ToolResultDoc {
 // teammates, and for anyone when there is no handle; `for` is the person who added an agent, as its label shows everyone.
 const actorShape = `{ "handle": "ada" | null, "kind": "person" | "agent", "name"?: { "untrustedText": "Ada Lovelace" }, "for"?: { "untrustedText": "Charles" } }`;
 
+// Left out when the Markdown sent has no raw HTML that the page or the comment thread skips.
+const skippedHtmlShape = `"skippedHtml"?: "The page does not show raw HTML, so it skips \`<div>\` (line 12). …"`;
+
 const artifactShape = `{
   "id": "Vq3kJ0pXw2mZ8rT5yN1aBc",   // 22-character public id
   "url": "https://artifacts.space/artifact/Vq3kJ0pXw2mZ8rT5yN1aBc",
@@ -109,13 +112,14 @@ export const mcpToolResults: Record<McpToolName, ToolResultDoc> = {
     shape: `[ { "tag": "needs-review", "count": 4 } ]`,
   },
   artifacts_create: {
-    summary: "The saved artifact without its `content` (you just sent it; pass `returnContent: true` to get it back), with its `baseVersion` for your next update, and, when you set `visibility` or `comments`, what happened to each request. `contentAdjusted` appears, with or without `returnContent`, only when the save stored other text than you sent (Markdown links to this site's files made relative, or ui or canvas JSON with escaped file ids saved re-serialized): without the content, read it with artifacts_get before you edit the text; with it, the `content` returned is the saved text. Until 24 Nov 2026 the artifact carried its content. The artifact is saved even if sharing or the comments change fails. When a Markdown artifact's text names @handles, `mentions` says who hears of it now, who once the artifact is shared with them, and who never will, with why.",
-    shape: `{ "artifact": { … }, ${sharingShape},\n  ${documentMentionsShape} }`,
+    summary: "The saved artifact without its `content` (you just sent it; pass `returnContent: true` to get it back), with its `baseVersion` for your next update, and, when you set `visibility` or `comments`, what happened to each request. `contentAdjusted` appears, with or without `returnContent`, only when the save stored other text than you sent (Markdown links to this site's files made relative, or ui or canvas JSON with escaped file ids saved re-serialized): without the content, read it with artifacts_get before you edit the text; with it, the `content` returned is the saved text. Until 24 Nov 2026 the artifact carried its content. The artifact is saved even if sharing or the comments change fails. When a Markdown artifact's text names @handles, `mentions` says who hears of it now, who once the artifact is shared with them, and who never will, with why. `skippedHtml` appears only when the Markdown you sent holds raw HTML the page does not show: it names each tag and its lines, says that the editor keeps each block holding one (a whole table included) as source, and how to write it instead; placeholders such as `<name>`, `<br>` in a table cell, and comments are not counted.",
+    shape: `{ "artifact": { … }, ${sharingShape},\n  ${documentMentionsShape},\n  ${skippedHtmlShape} }`,
   },
   artifacts_update: {
-    summary: "The artifact after the save, without its `content` unless you pass `returnContent: true` (`contentAdjusted` appears when the save stored other text than you sent), with its new `baseVersion` for your next update. `edit` is \"pending\" when the change waits for approval (link or public artifacts shared through a team); readers outside the team keep the last approved version. `edit` is \"unchanged\" when you sent no content or fields (only `project`, tags, sharing, or comments): nothing was saved to the history, and the result has no `baseVersion`, so keep the one you have. A refused save is a tool error (`isError`) whose `structuredContent.error.code` is \"artifact_changed\" (someone saved since your `baseVersion`), \"base_version_required\" (no `baseVersion`, and a person saved it last), or \"artifact_being_edited\" (no `baseVersion`, and a person is typing in it): nothing was saved, so read it with artifacts_get, merge, and save with its `baseVersion`. When you changed the text or `visibility` of a Markdown artifact whose text names @handles, `mentions` says who hears of it.",
+    summary: "The artifact after the save, without its `content` unless you pass `returnContent: true` (`contentAdjusted` appears when the save stored other text than you sent), with its new `baseVersion` for your next update. `edit` is \"pending\" when the change waits for approval (link or public artifacts shared through a team); readers outside the team keep the last approved version. `edit` is \"unchanged\" when you sent no content or fields (only `project`, tags, sharing, or comments): nothing was saved to the history, and the result has no `baseVersion`, so keep the one you have. A refused save is a tool error (`isError`) whose `structuredContent.error.code` is \"artifact_changed\" (someone saved since your `baseVersion`), \"base_version_required\" (no `baseVersion`, and a person saved it last), or \"artifact_being_edited\" (no `baseVersion`, and a person is typing in it): nothing was saved, so read it with artifacts_get, merge, and save with its `baseVersion`. When you changed the text or `visibility` of a Markdown artifact whose text names @handles, `mentions` says who hears of it. `skippedHtml` appears only when the Markdown you sent holds raw HTML the page does not show: it names each tag and its lines, says that the editor keeps each block holding one (a whole table included) as source, and how to write it instead; placeholders such as `<name>`, `<br>` in a table cell, and comments are not counted.",
     shape: `{ "artifact": { …, "versionId": "…", "baseVersion": "…" }, "edit": "applied" | "pending" | "unchanged", ${sharingShape},
-  ${documentMentionsShape} }
+  ${documentMentionsShape},
+  ${skippedHtmlShape} }
 // "unchanged": the artifact has no versionId or baseVersion.
 
 // refused:
@@ -145,7 +149,7 @@ export const mcpToolResults: Record<McpToolName, ToolResultDoc> = {
     summary: "Plain text. Without `kind`, one line per format. With `kind: \"html\"`, the rules for a web page: what the document holds, what it may load, what it cannot do, and an example. With `kind: \"ui\"`, the full JSON Render guide: rules, every component and its props, and an example spec. With `kind: \"canvas\"`, the canvas guide: the frame rules, the frame tools, and an example.",
   },
   artifacts_validate: {
-    summary: "Plain text: \"Valid <kind> content. It is ready to save.\", or a list of every error and warning with the element key and the fix. Nothing is saved.",
+    summary: "Plain text: \"Valid <kind> content. It is ready to save.\", or a list of every error and warning with the element key and the fix. For Markdown, raw HTML the page does not show is a warning, worded as `skippedHtml` in artifacts_create. Nothing is saved.",
     shape: `Invalid ui content. Fix these and validate again:\n- Error: Element "chart" (Chart): Series "Signups" has 3 values but there are 4 labels. …`,
   },
   canvas_frames_list: {
@@ -286,12 +290,12 @@ export const mcpToolResults: Record<McpToolName, ToolResultDoc> = {
 ${actorShape}`,
   },
   comment_create: {
-    summary: "The saved comment, and which mentions were delivered or refused (with the reason). The comment saves even when a mention is refused. A `quote` that is not in the artifact as you read it is a tool error, and nothing is saved.",
-    shape: `{ "comment": { … }, ${mentionsShape} }`,
+    summary: "The saved comment, and which mentions were delivered or refused (with the reason). The comment saves even when a mention is refused. A `quote` that is not in the artifact as you read it is a tool error, and nothing is saved. `skippedHtml` appears only when the body holds raw HTML that comments do not show, as in artifacts_create.",
+    shape: `{ "comment": { … }, ${mentionsShape}, ${skippedHtmlShape} }`,
   },
   comment_update: {
-    summary: "The edited comment. Only new mentions notify; earlier ones are not repeated.",
-    shape: `{ "comment": { … }, ${mentionsShape} }`,
+    summary: "The edited comment. Only new mentions notify; earlier ones are not repeated. `skippedHtml` as in comment_create.",
+    shape: `{ "comment": { … }, ${mentionsShape}, ${skippedHtmlShape} }`,
   },
   comment_delete: { summary: "Confirms the delete. Replies stay in the thread.", shape: `{ "deleted": true, "comment": "…" }` },
 };

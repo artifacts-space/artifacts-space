@@ -16,6 +16,7 @@ import {
   type ArtifactScope,
   type ArtifactUpdateInput,
 } from "@/lib/artifacts";
+import { skippedHtmlField } from "@/lib/markdown/skipped-html-rules";
 import { kindFieldDescription } from "@/lib/mcp/format-tools";
 import { projectLimits } from "@/lib/projects/limits";
 import { setArtifactFullWidth } from "@/lib/page-width/store";
@@ -312,6 +313,11 @@ function registerReadTools(server: ToolServer, userId: string) {
   );
 }
 
+/** What a write result says about the Markdown it saved: the raw HTML the page skips (skippedHtmlField). Only for Markdown artifacts, and only when content was sent. */
+function markdownNotes(kind: string, content: string | undefined) {
+  return kind === "markdown" ? skippedHtmlField(content) : {};
+}
+
 function registerWriteTools(server: ToolServer, userId: string, harness: HarnessSource) {
   server.registerTool(
     "artifacts_create",
@@ -329,7 +335,7 @@ function registerWriteTools(server: ToolServer, userId: string, harness: Harness
       const shown = asSaved(result.artifact, created);
       const [named, base, mentions] = await Promise.all([withActorsAfterSave(view, [shown]), baseVersionOf(created.id, created.updatedAt), savedMentions(created.id, userId)]);
       const artifact = { ...toMcpWrittenArtifact(shown, named, { sent: input.content, returnContent: returnContent === true }), ...base };
-      return { artifact, sharing: result.sharing, comments: result.comments, ...(mentions ? { mentions } : {}) };
+      return { artifact, sharing: result.sharing, comments: result.comments, ...(mentions ? { mentions } : {}), ...markdownNotes(shown.kind, input.content) };
     }),
   );
 
@@ -373,7 +379,7 @@ function registerWriteTools(server: ToolServer, userId: string, harness: Harness
         reportsMentions ? savedMentions(record.id, userId) : null,
       ]);
       const current = { ...toMcpWrittenArtifact(shown, named, { sent: input.content, returnContent: returnContent === true }), ...ownBase };
-      return { artifact: current, edit: saved.edit, sharing: result.sharing, comments: result.comments, ...(mentions ? { mentions } : {}) };
+      return { artifact: current, edit: saved.edit, sharing: result.sharing, comments: result.comments, ...(mentions ? { mentions } : {}), ...markdownNotes(shown.kind, input.content) };
     }),
   );
 
