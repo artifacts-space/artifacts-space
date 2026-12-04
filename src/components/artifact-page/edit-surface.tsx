@@ -49,7 +49,11 @@ export function EditSurface({ publicId, title, updatedAt, reviewed, fullWidth, f
     // Back to a page the browser kept: the editor was destroyed while it was away (the editor library does that to an
     // editor whose page is put away), and the copy it held may be older than the server's. So it is a first visit
     // again: the read view until the editable copy has loaded, then a new editor. Typing before that would be lost.
-    if (away.current) lock();
+    // A load that failed before the page was put away is not this load's: its controls wait again, they are not gone.
+    if (away.current) {
+      lock();
+      setError("");
+    }
     away.current = false;
     let active = true;
     loadEditableArtifactAction(publicId)
@@ -78,7 +82,7 @@ export function EditSurface({ publicId, title, updatedAt, reviewed, fullWidth, f
       <ServerCatchUp>
         {/* The document's text takes @mentions: who can be named is this editor's to ask for. */}
         <DocumentMentionsLoader load={loadDocumentMentionablesAction}>
-          <PageEditFrame editor={editor} reviewed={reviewed} pageFullWidth={fullWidth}>{children}</PageEditFrame>
+          <PageEditFrame editor={editor} reviewed={reviewed} pageFullWidth={fullWidth} failed={!editor.artifact && error !== ""}>{children}</PageEditFrame>
         </DocumentMentionsLoader>
       </ServerCatchUp>
       {/* Draws the frames of a canvas for agents, out of sight, once the editable copy has loaded. This page is rendered only for someone who may edit. */}

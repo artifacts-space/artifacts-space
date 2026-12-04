@@ -27,6 +27,9 @@ export interface BlockMenuPage {
 
 const BlockMenuPageContext = createContext<BlockMenuPage | null>(null);
 
+/** The fields of a page with no artifact yet, read by nothing. */
+const noPage = { publicId: "", updatedBy: null, updatedAt: "", harness: null } as const;
+
 /** The page the block menu works for, or null where editors have no block handles. */
 export function useBlockMenuPage(): BlockMenuPage | null {
   return useContext(BlockMenuPageContext);
@@ -36,13 +39,18 @@ export function useBlockMenuPage(): BlockMenuPage | null {
  * Block handles and the block menu for the editors inside, for one stored
  * artifact: links go to its page, the footer shows its last save, and
  * Comment opens its comments when `canComment`. Leave `stored` false for a
- * blank page nothing has been saved to yet.
+ * blank page nothing has been saved to yet. With no artifact (the artifact
+ * page before its editable copy has loaded) the editors inside have no
+ * block handles yet; it keeps its place in the tree for when one arrives.
  */
-export function BlockMenuFor({ artifact, canComment, stored = true, children }: { artifact: ArtifactDto; canComment: boolean; stored?: boolean; children: ReactNode }) {
-  const { publicId, updatedBy, updatedAt, harness } = artifact;
-  const value = useMemo<BlockMenuPage>(
-    () => ({ publicId: stored ? publicId : null, lastEdited: { editor: updatedBy, at: updatedAt, harness }, canComment }),
-    [stored, publicId, updatedBy, updatedAt, harness, canComment],
+export function BlockMenuFor({ artifact, canComment, stored = true, children }: { artifact: ArtifactDto | null; canComment: boolean; stored?: boolean; children: ReactNode }) {
+  const page = artifact ? { publicId: artifact.publicId, updatedBy: artifact.updatedBy, updatedAt: artifact.updatedAt, harness: artifact.harness } : null;
+  const { publicId, updatedBy, updatedAt, harness } = page ?? noPage;
+  const waiting = page === null;
+  // By the fields it reads, not the artifact: a save that changes none of them leaves the editors inside as they are.
+  const value = useMemo<BlockMenuPage | null>(
+    () => (waiting ? null : { publicId: stored ? publicId : null, lastEdited: { editor: updatedBy, at: updatedAt, harness }, canComment }),
+    [waiting, stored, publicId, updatedBy, updatedAt, harness, canComment],
   );
   return <BlockMenuPageContext value={value}>{children}</BlockMenuPageContext>;
 }

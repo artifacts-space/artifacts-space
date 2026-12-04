@@ -124,6 +124,45 @@ on a second domain (`src/lib/page-host/rules.ts`).
   unused, so it leaves full screen too; `buildHtmlGuide` tells agents that a
   page that uses Escape itself calls `preventDefault`. An Escape pressed
   inside a frame of the page's own stays in that frame, as any key does.
+- One frame for each load of the artifact page, for an editor too. The
+  artifact page shows an editor the read view until the editable copy
+  arrives (`EditSurface`). How the body waits is decided in one place,
+  `WaitingBody` (by `lockedReadCopy` in `page-lock-rules.ts`), which the
+  page (`LinkableBody`) and the editor fixture both draw:
+  - A web page, and every other format that keeps its rendered view under
+    Edit source (`keepsRenderedView`: HTML, JSON, SVG, Mermaid, a canvas,
+    files), is drawn by `InlineBody` from what the server read (`read`),
+    through the components the unlocked page uses, in the same places.
+    React then keeps the view when the copy arrives. Never draw the
+    locked view through another tree: React throws it away and builds it
+    again, so the page loads twice and loses what the reader did, and a
+    row that arrives with the editor moves it down (the owner saw both,
+    2026-12-04).
+  - JSON drawn that way is in a client component, which has no
+    highlighter and would start plain. So `WaitingBody` sends the lines
+    the server colored with the copy (`lines`), and the view uses them
+    for as long as the draft is the content the server read.
+  - Edit source is there from the first draw and waits (disabled, with
+    "Editing is loading." as its description). When the copy cannot load
+    it is hidden and its room stays (`PageEditFailedContext`), so nothing
+    moves then either.
+  - Only someone who may edit, served the latest save, gets the copy;
+    `page-lock-rules.test.ts` fails if a reader would.
+  - This holds for the first unlock. A page that was put away and came
+    back (Back) is locked again on the copy the server read for it, which
+    can be older than the last save, so a web page there still loads again
+    for each copy that differs.
+  - The page files key (`pageFilesKeyOf`) does not depend on the order the
+    files are listed in: the read view and the editable copy list them in
+    two queries, and files attached in one call share their times.
+
+  Tests: `e2e/html-artifact.spec.ts` (the tests on
+  `/dev/editor?unlock=late`, which starts locked; with `&files=1` the read
+  copy lists the page files in the other order than the editable copy)
+  and `e2e/html-page-loads-once-db.spec.ts` on the real page, with and
+  without page files. The server's lines are used only when they spell
+  the JSON exactly (`linesSpell`), since a code block draws its text from
+  its lines.
 - `PAGE_HOST` unset (and not `next dev`): no page runs, and `PageFrame`
   draws nothing (`usePagesCanRun`). Tests: `rules.test.ts`,
   `frame-document.test.ts`, `frame-document-pages.test.ts`,

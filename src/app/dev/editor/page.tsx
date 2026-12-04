@@ -48,10 +48,10 @@ function documentFixture(kind: unknown, doc: unknown, reader: boolean): React.Re
 }
 
 async function Fixture({ searchParams }: { searchParams: PageProps<"/dev/editor">["searchParams"] }) {
-  const { kind, save, catchup, pagehost, doc, as, files, mentions } = await searchParams;
+  const { kind, save, catchup, pagehost, doc, as, files, mentions, unlock } = await searchParams;
   const markdownFixture = documentFixture(kind, doc, as === "reader");
   if (markdownFixture) return markdownFixture;
-  const fixture = <EditorFixture kind={isFixtureKind(kind) ? kind : "ui"} failingSaves={save === "fail"} agentSaves={save === "agent"} catchUp={catchup === "agent" || catchup === "agent-again" || catchup === "own-save" ? catchup : null} pageFiles={files === "1"} />;
+  const fixture = <EditorFixture kind={isFixtureKind(kind) ? kind : "ui"} failingSaves={save === "fail"} agentSaves={save === "agent"} catchUp={catchup === "agent" || catchup === "agent-again" || catchup === "own-save" ? catchup : null} pageFiles={files === "1"} lateUnlock={unlock === "late"} />;
   return <FixtureFrame mentions={mentionsMode(mentions)} pageHost={pagehost !== "none"}>{fixture}</FixtureFrame>;
 }
 
@@ -61,6 +61,7 @@ async function Fixture({ searchParams }: { searchParams: PageProps<"/dev/editor"
  * or media: the Markdown editor with uploads kept in the tab (media-editor-fixture.tsx; `?doc=gallery` loads a document with several images, and `&as=reader` shows it in the read view),
  * or lists: the same editor on list items that hold code blocks (list-items-fixture.ts),
  * or links: the same editor on a document with links (links-fixture.tsx; `&as=reader` shows it in the read view).
+ * `?unlock=late` starts the page locked, on its read view, as the artifact page is while an editor's copy loads, until "Load the editable copy" is pressed ("Fail the editable copy" is the load that did not go through).
  * `?save=fail` fails every save; `?save=agent` lands the first save over an agent's save. `?mentions=1` gives the Markdown document people to @mention (`late`: the list arrives when the test says; `fail`: its requests fail until the test says otherwise).
  * Returns 404 in every other environment.
  */

@@ -3,6 +3,7 @@ import { highlightCode } from "#syntax-highlight";
 import { CodeBlock } from "@/components/code/code-block";
 import { ScrollFrame } from "@/components/code/scroll-frame";
 import { prettyJson } from "@/lib/pretty-json";
+import { linesSpell, type SyntaxLine } from "@/lib/syntax/tokens";
 import { checkSvg, svgDataUri } from "@/lib/svg";
 
 import { ViewNotice } from "./view-notice";
@@ -28,14 +29,21 @@ export function CodeView({ content, language }: { content: string; language?: st
   return <CodeBlock code={content} language={language} lines={highlightCode(content, language)} />;
 }
 
-/** JSON, pretty-printed and highlighted. Invalid JSON shows as written, with a notice. */
-export function JsonView({ content }: { content: string }) {
+/**
+ * JSON, pretty-printed and highlighted. Invalid JSON shows as written, with
+ * a notice. `lines` are the pretty print's lines as a server colored them,
+ * for a view drawn in a client component (which would start plain). They
+ * are used only when they spell the pretty print exactly: a block draws its
+ * text from its lines, so lines of another content would show that content.
+ */
+export function JsonView({ content, lines }: { content: string; lines?: SyntaxLine[] | undefined }) {
   const pretty = prettyJson(content);
   const code = pretty ?? content;
+  const given = lines && pretty !== null && linesSpell(lines, pretty) ? lines : null;
   return (
     <div className="min-w-0 space-y-3">
       {pretty === null ? <ViewNotice tone="warning" title="This JSON does not parse, so it is shown as written." /> : null}
-      <CodeBlock code={code} language="json" lines={pretty === null ? null : highlightCode(code, "json")} />
+      <CodeBlock code={code} language="json" lines={pretty === null ? null : (given ?? highlightCode(code, "json"))} />
     </div>
   );
 }

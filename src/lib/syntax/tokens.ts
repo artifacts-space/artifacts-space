@@ -12,6 +12,28 @@ export interface SyntaxToken {
 /** One highlighted line. */
 export type SyntaxLine = SyntaxToken[];
 
+/**
+ * Whether highlighted lines spell `code` exactly: every token in order, and
+ * a line break between lines. A code block draws its text from its lines,
+ * so lines handed over from somewhere else (a server, with a copy of the
+ * content) are used only when they are of this very text; otherwise they
+ * would show another text, not just other colors.
+ */
+export function linesSpell(lines: readonly SyntaxLine[], code: string): boolean {
+  let at = 0;
+  for (const [index, line] of lines.entries()) {
+    if (index > 0) {
+      if (code[at] !== "\n") return false;
+      at += 1;
+    }
+    for (const token of line) {
+      if (!code.startsWith(token.text, at)) return false;
+      at += token.text.length;
+    }
+  }
+  return at === code.length;
+}
+
 /** The shape of a Shiki token this module reads. */
 export interface RawToken {
   content: string;

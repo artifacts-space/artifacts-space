@@ -35,3 +35,14 @@ export const PageEditContext = createContext<PageEdit | null>(null);
 export function usePageEdit(): PageEdit | null {
   return useContext(PageEditContext);
 }
+
+/**
+ * True once the page's editable copy could not load (EditSurface): the page
+ * stays on its read view, and what waited for editing stops waiting.
+ */
+export const PageEditFailedContext = createContext(false);
+
+/** Whether the page's editable copy could not load, so editing will not unlock. */
+export function usePageEditFailed(): boolean {
+  return useContext(PageEditFailedContext);
+}

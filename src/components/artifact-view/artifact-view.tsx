@@ -21,6 +21,10 @@
  *              runs on a host of its own that this decides, so what the
  *              page stores in the browser stays with the artifact. Without
  *              it, the page runs on the host all samples share.
+ * - `lines`    (SyntaxLine[], optional): JSON only. The lines of the pretty
+ *              print as a server colored them, for a view drawn in a client
+ *              component, which has no highlighter of its own and would
+ *              start plain. They must be of this very content.
  * - `className` (string, optional): extra classes on the outer wrapper.
  *
  * It has no "use client" directive, so it renders on the server when used in
@@ -38,6 +42,7 @@ import type { ReactNode } from "react";
 import type { FormatKind } from "@/lib/artifact-formats";
 import type { FileDto } from "@/lib/files/types";
 import type { MentionKind } from "@/lib/comments/mentions";
+import type { SyntaxLine } from "@/lib/syntax/tokens";
 import { cn } from "@/lib/utils";
 
 import { FileArtifactView } from "./file-artifact-view";
@@ -59,6 +64,8 @@ export interface ArtifactViewProps {
   files?: readonly FileDto[] | undefined;
   pageKey?: string | undefined;
   className?: string | undefined;
+  /** JSON only: the lines of this content's pretty print as a server colored them, for a view drawn in a client component. */
+  lines?: SyntaxLine[] | undefined;
   /** Markdown only: the @handles in the text that reached someone, shown as chips (src/lib/comments/document-mention-view.ts). */
   mentions?: ReadonlyMap<string, MentionKind> | undefined;
 }
@@ -69,7 +76,7 @@ const formatBodies: Record<FormatKind, (props: ArtifactViewProps) => ReactNode> 
   html: ({ content, title, pageKey }) => <HtmlView content={content} title={title ?? "Artifact page"} pageKey={pageKey} />,
   code: ({ content, language }) => <CodeView content={content} language={language} />,
   text: ({ content }) => <TextView content={content} />,
-  json: ({ content }) => <JsonView content={content} />,
+  json: ({ content, lines }) => <JsonView content={content} lines={lines} />,
   csv: ({ content }) => <CsvView content={content} />,
   svg: ({ content, title }) => <SvgView content={content} title={title ?? "Artifact image"} />,
   mermaid: ({ content }) => <MermaidView code={content} />,

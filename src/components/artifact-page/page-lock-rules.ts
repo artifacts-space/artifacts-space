@@ -1,3 +1,7 @@
+import type { ArtifactKind } from "@/lib/artifact-types";
+import type { FileDto } from "@/lib/files/types";
+import type { SyntaxLine } from "@/lib/syntax/tokens";
+
 /**
  * The artifact page's saved copy is null while the page is locked to its read
  * view: before its editable copy first loads, and again after the page was put
@@ -12,4 +16,58 @@
  */
 export function savedCopyAfterSave<T>(current: T | null, answer: T): T | null {
   return current === null ? null : answer;
+}
+
+/**
+ * The formats with no editor of their own in place. Each shows its rendered
+ * view under Edit source, and most hold something a second draw would lose
+ * or load again: a web page's frame, a diagram's drawing, a board's place,
+ * a file's player, where the reader was in long JSON.
+ */
+const keptKinds: ReadonlySet<string> = new Set(["html", "json", "svg", "mermaid", "canvas", "file"]);
+
+/**
+ * Whether a format keeps its rendered view when editing unlocks. The locked
+ * page then draws that view where the unlocked one will, under an Edit
+ * source that waits, so on the first unlock the view is not drawn a second
+ * time (a web page would load again, and lose what the reader did in it)
+ * and nothing under it moves. Only the first unlock: a page that was put
+ * away and came back (Back) is locked again on the copy the server read for
+ * it, which can be older than the last save, so a web page there still
+ * loads again for each copy that differs, as it did before this rule.
+ * An interface is not one: whether it opens in the block editor depends on
+ * its content.
+ */
+export function keepsRenderedView(kind: string): boolean {
+  return keptKinds.has(kind);
+}
+
+/** The artifact as the server read it for a page: what the body of a locked page draws from. */
+export interface BodyReadCopy {
+  kind: ArtifactKind;
+  content: string;
+  language: string;
+  title: string;
+  files: readonly FileDto[];
+  /** The artifact's public id. */
+  pageKey: string;
+  /**
+   * JSON only: the lines of its pretty print as the server colored them (WaitingBody). A view drawn in a client
+   * component has no highlighter and would start plain; with these it is colored from the first draw, for as
+   * long as the content is the one the server read.
+   */
+  lines?: SyntaxLine[] | undefined;
+}
+
+/**
+ * The copy the artifact page hands the body to draw until the editable copy
+ * has loaded, or null when the server's own view shows. Only someone who
+ * may edit, and is served the latest save, waits for an editable copy;
+ * everyone else gets the server's view, and never the copy. Among editors,
+ * only a format that keeps its rendered view is drawn from the copy: the
+ * formats edited in place, and an interface, keep the server's view.
+ */
+export function lockedReadCopy(viewer: { canEdit: boolean; versionId: string | null }, copy: BodyReadCopy): BodyReadCopy | null {
+  if (!viewer.canEdit || viewer.versionId !== null) return null;
+  return keepsRenderedView(copy.kind) ? copy : null;
 }

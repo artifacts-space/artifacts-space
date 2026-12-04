@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useId, useRef, type RefObject } from "react";
 
 import { IconCode, IconCodeOff } from "@tabler/icons-react";
 
 import { CsvContentEditor } from "@/components/artifact-page/csv-content-editor";
+import { keepsRenderedView } from "@/components/artifact-page/page-lock-rules";
 import { ArtifactView } from "@/components/artifact-view/artifact-view";
 import { ChangedFramesContext } from "@/components/artifact-view/canvas/changed-frames";
 import { ArtifactFilesProvider } from "@/components/artifact-view/files-context";
@@ -19,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { canEditBlocks, UiBlockEditor } from "@/components/ui-editor/ui-block-editor";
 import type { ArtifactKind } from "@/lib/artifact-types";
 import type { FileDto } from "@/lib/files/types";
+import type { SyntaxLine } from "@/lib/syntax/tokens";
 import { editColumnClass, bodyFillsColumnClass } from "@/lib/page-width/rules";
 import type { Theme } from "@/lib/themes/schema";
 import { cn } from "@/lib/utils";
@@ -95,11 +97,19 @@ function SourceFrame({ place, above, children }: { place: Placement; above?: Rea
 /** Set by a press of Edit source or Hide source, so what takes the pressed button's place takes the focus too. */
 type FocusHandoff = RefObject<boolean>;
 
+/** The artifact page before editing unlocks: its editable copy is on its way ("loading"), or could not load ("failed"). */
+export type LockedState = "loading" | "failed";
+
 interface SourceSwitchProps {
   /** The source is showing, so the button hides it. */
   open: boolean;
   handoff: FocusHandoff;
   onPress: () => void;
+  /**
+   * The page's editable copy has not loaded. "loading": the button holds its place and waits, and says so to a
+   * screen reader. "failed": nothing will unlock it, so only its room stays, and nothing moves.
+   */
+  waiting?: LockedState | undefined;
   className?: string;
 }
 
@@ -108,18 +118,22 @@ interface SourceSwitchProps {
  * in one place. The pressed button leaves the page with its view, so the one
  * that arrives takes the focus, and a keyboard press can go straight back.
  */
-function SourceSwitch({ open, handoff: handoffRef, onPress, className }: SourceSwitchProps) {
+function SourceSwitch({ open, handoff: handoffRef, onPress, waiting, className }: SourceSwitchProps) {
   const button = useRef<HTMLButtonElement>(null);
+  const noteId = useId();
+  const loading = waiting === "loading";
   useEffect(() => {
     if (!handoffRef.current) return;
     handoffRef.current = false;
     button.current?.focus({ preventScroll: true });
   }, [handoffRef]);
   return (
-    <div className={cn("flex justify-end", className)} data-comment-skip="">
-      <Button ref={button} variant="ghost" size="sm" onClick={() => { handoffRef.current = true; onPress(); }} className="text-muted-foreground">
+    <div className={cn("flex justify-end", className)} data-slot="source-switch" data-comment-skip="">
+      {/* Hidden, not removed, once the copy failed to load: the row keeps its height, and a hidden button is no button to anyone. */}
+      <Button ref={button} variant="ghost" size="sm" disabled={waiting !== undefined} aria-describedby={loading ? noteId : undefined} onClick={() => { handoffRef.current = true; onPress(); }} className={cn("text-muted-foreground", waiting === "failed" && "invisible")}>
         {open ? <IconCodeOff aria-hidden /> : <IconCode aria-hidden />} {open ? "Hide source" : "Edit source"}
       </Button>
+      {loading ? <span id={noteId} className="sr-only">Editing is loading.</span> : null}
     </div>
   );
 }
@@ -153,7 +167,8 @@ function statusPadding(surface: InlineSurface): string {
   return surface === "pane" ? "px-6" : "px-6 sm:px-8";
 }
 
-interface InlineContentProps {
+/** What InlineContent draws and edits. */
+export interface InlineContentProps {
   kind: ArtifactKind;
   content: string;
   language: string;
@@ -177,6 +192,13 @@ interface InlineContentProps {
   onHideSource?: (() => void) | undefined;
   /** A canvas's frames that a newer save changed, to mark on the board while the notice about it is up. */
   changedFrames?: ReadonlySet<string> | undefined;
+  /**
+   * The artifact page before its editable copy has loaded, for a format that keeps its rendered view
+   * (keepsRenderedView): the view is drawn where the unlocked page draws it, and Edit source waits.
+   */
+  locked?: LockedState | undefined;
+  /** JSON only: the lines the server colored for this very content (BodyReadCopy's `lines`), so the view is colored from its first draw. */
+  lines?: SyntaxLine[] | undefined;
 }
 
 const noFrames: ReadonlySet<string> = new Set();
@@ -263,11 +285,11 @@ function SourceEditor({ kind, content, label, place, onChange, hide }: SourceEdi
 }
 
 /** The rendered view for formats edited through View source, with a quiet way into it. */
-function RenderedWithSource({ kind, content, language, title, files, pageKey, place, handoff, onShowSource }: Pick<InlineContentProps, "kind" | "content" | "language" | "title" | "files" | "pageKey" | "onShowSource"> & { place: Placement; handoff: FocusHandoff }) {
+function RenderedWithSource({ kind, content, language, title, files, pageKey, place, handoff, locked, lines, onShowSource }: Pick<InlineContentProps, "kind" | "content" | "language" | "title" | "files" | "pageKey" | "locked" | "lines" | "onShowSource"> & { place: Placement; handoff: FocusHandoff }) {
   return (
     <ContentFrame place={place}>
-      <SourceSwitch open={false} handoff={handoff} onPress={onShowSource} className="mb-3" />
-      <ArtifactView kind={kind} content={content} language={language} title={title} files={files} pageKey={pageKey} />
+      <SourceSwitch open={false} handoff={handoff} onPress={onShowSource} waiting={locked} className="mb-3" />
+      <ArtifactView kind={kind} content={content} language={language} title={title} files={files} pageKey={pageKey} lines={lines} />
     </ContentFrame>
   );
 }
@@ -289,13 +311,21 @@ function DocumentContent({ kind, content, revision, pageKey, place, onChange, on
   return <ContentFrame place={place}><InlineCommentSurface><DocumentMentionsProvider publicId={pageKey ?? null}>{document}</DocumentMentionsProvider></InlineCommentSurface></ContentFrame>;
 }
 
-/** The content in its frame: the source, or the format's own view. */
+/** The content in its frame: the source, a rendered view under Edit source, or the format's own editor. */
 function Content({ handoff, ...props }: InlineContentProps & { handoff: FocusHandoff }) {
-  const { kind, content, title, files, revision, sourceOpen, surface = "pane", fullWidth = false, theme = null, onChange, onShowSource, onHideSource } = props;
+  const { kind, content, sourceOpen, surface = "pane", fullWidth = false, theme = null, onChange, onShowSource, onHideSource } = props;
   const place: Placement = { surface, fullWidth, theme };
   const hide = hideFor(kind, handoff, onHideSource);
   if (sourceOpen) return <SourceEditor kind={kind} content={content} label="Artifact source" place={place} onChange={onChange} hide={hide} />;
   if (kind === "code") return <SourceEditor kind={kind} content={content} label="Artifact content" place={place} onChange={onChange} />;
+  // Before the editors, and by the rule the artifact page reads: the page draws this view before editing unlocks, and it must be the one drawn after.
+  if (keepsRenderedView(kind)) return <RenderedWithSource kind={kind} content={content} language={props.language} title={props.title} files={props.files} pageKey={props.pageKey} place={place} handoff={handoff} locked={props.locked} lines={props.lines} onShowSource={onShowSource} />;
+  return <EditedInPlace {...props} place={place} handoff={handoff} />;
+}
+
+/** A format with an editor of its own in place: a document, a sheet, an interface's blocks. An interface too broken to draw shows as it renders, under Edit source. */
+function EditedInPlace({ place, handoff, ...props }: InlineContentProps & { place: Placement; handoff: FocusHandoff }) {
+  const { kind, content, title, files, revision, onChange, onShowSource } = props;
   if (isDocumentKind(kind)) {
     // The document's blocks read their files' details here: a file's type and size on its card, and an image's shape before it loads.
     return (

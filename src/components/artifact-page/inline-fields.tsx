@@ -1,11 +1,12 @@
 "use client";
 
-import { InlineContent } from "@/components/app/artifact-editor/inline-content";
+import { InlineContent, type InlineContentProps, type LockedState } from "@/components/app/artifact-editor/inline-content";
 import { EditorLoadingFallback } from "@/components/editor/document-editor";
 import { BlockMenuFor } from "@/components/editor/rich/block-menu/block-menu-context";
 import { LineField } from "@/components/line-field";
 
-import { usePageEdit } from "./page-edit-context";
+import { usePageEdit, usePageEditFailed, type PageEdit } from "./page-edit-context";
+import type { BodyReadCopy } from "./page-lock-rules";
 
 /*
  * The parts of an artifact page that unlock for editors: each renders the
@@ -45,34 +46,63 @@ export function InlineSummary({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** A locked page takes no edit: its Edit source waits. */
+const waits = () => undefined;
+
+/** The body before the editable copy has loaded: the rendered view of what the server read, where the unlocked page draws it. */
+function lockedBody(read: BodyReadCopy, locked: LockedState): InlineContentProps {
+  return { ...read, revision: 0, sourceOpen: false, locked, onChange: waits, onShowSource: waits };
+}
+
+/**
+ * The body once the editable copy has loaded: the draft, editable in place.
+ * The server's colors (`read.lines`) stay for as long as the draft is the
+ * content the server colored.
+ */
+function unlockedBody({ artifact, draft, revision, sourceOpen, update, showSource, hideSource, changedFrames }: PageEdit, read: BodyReadCopy | null | undefined): InlineContentProps {
+  return {
+    lines: read?.content === draft.content ? read.lines : undefined,
+    kind: draft.kind,
+    content: draft.content,
+    language: draft.language,
+    title: draft.title,
+    files: artifact.files,
+    pageKey: artifact.publicId,
+    revision,
+    sourceOpen,
+    onChange: (content) => { update("content", content); },
+    onShowSource: showSource,
+    onHideSource: hideSource,
+    changedFrames,
+  };
+}
+
 /**
  * The artifact itself: the read view, or the same content editable in place.
  * A Markdown document gets block handles and the block menu; `canComment`
  * says whether its Comment action may open the comments under the page.
+ *
+ * `read` is for an editor of a format that keeps its rendered view when
+ * editing unlocks (WaitingBody decides, by lockedReadCopy): a web page, a
+ * diagram, a board, JSON. Until the editable copy has loaded, the view is
+ * drawn from that copy through the same components, in the same places, as
+ * the unlocked page draws it, so React keeps it when the copy arrives. A
+ * web page's frame is then one frame that loads once, and nothing under
+ * Edit source moves; the button is hidden, with its room kept, once the
+ * copy could not load. Drawn from `children` instead, the view was thrown
+ * away and built again at that moment: the page loaded twice, one row
+ * lower the second time. e2e/html-artifact.spec.ts holds it.
  */
-export function InlineBody({ canComment = false, children }: { canComment?: boolean; children: React.ReactNode }) {
+export function InlineBody({ canComment = false, read, children }: { canComment?: boolean; read?: BodyReadCopy | null | undefined; children?: React.ReactNode }) {
   const edit = usePageEdit();
-  if (!edit) return children;
-  const { artifact, draft, revision, sourceOpen, update, showSource, hideSource, changedFrames } = edit;
+  const locked: LockedState = usePageEditFailed() ? "failed" : "loading";
+  const body = edit ? unlockedBody(edit, read) : read && lockedBody(read, locked);
+  if (!body) return children;
   return (
     // While the rich editor's code loads, the read view stays in place.
-    <BlockMenuFor artifact={artifact} canComment={canComment}>
+    <BlockMenuFor artifact={edit?.artifact ?? null} canComment={canComment}>
     <EditorLoadingFallback value={children}>
-      <InlineContent
-        surface="page"
-        kind={draft.kind}
-        content={draft.content}
-        language={draft.language}
-        title={draft.title}
-        files={artifact.files}
-        pageKey={artifact.publicId}
-        revision={revision}
-        sourceOpen={sourceOpen}
-        onChange={(content) => { update("content", content); }}
-        onShowSource={showSource}
-        onHideSource={hideSource}
-        changedFrames={changedFrames}
-      />
+      <InlineContent surface="page" {...body} />
     </EditorLoadingFallback>
     </BlockMenuFor>
   );

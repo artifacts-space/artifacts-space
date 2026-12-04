@@ -11,7 +11,7 @@ import { askToAttach } from "@/components/files/attach-bridge";
 import type { ArtifactDto } from "@/lib/artifact-types";
 import { attachesBeside, attachLabel } from "@/lib/files/loose-rules";
 
-import { PageEditContext, type PageEdit } from "./page-edit-context";
+import { PageEditContext, PageEditFailedContext, type PageEdit } from "./page-edit-context";
 import { useOwnSaves, usePublishPageEditorChrome, type PageEditorChrome } from "./page-editor-chrome";
 import { savedCopyAfterSave } from "./page-lock-rules";
 import { ownSaveBase } from "./restore-base-rules";
@@ -161,6 +161,8 @@ interface PageEditFrameProps {
   save?: SaveArtifact | undefined;
   /** Sends "I'm editing"; the dev fixture passes a stand-in. Defaults to the web action. */
   signalEditing?: SignalEditing | undefined;
+  /** The editable copy could not load: what waits for it in the body (Edit source) stops waiting. */
+  failed?: boolean | undefined;
   /** The page's heading and body, which read the edit state through PageEditContext. */
   children: React.ReactNode;
 }
@@ -171,11 +173,13 @@ interface PageEditFrameProps {
  * React never remounts them (and the icon, theme, and cover pickers in the
  * heading never close) when editing unlocks.
  */
-export function PageEditFrame({ editor, reviewed, pageFullWidth, save, signalEditing, children }: PageEditFrameProps) {
+export function PageEditFrame({ editor, reviewed, pageFullWidth, save, signalEditing, failed = false, children }: PageEditFrameProps) {
   return (
     <PageEditContext value={editor.value}>
-      {editor.artifact ? <PageEditControls artifact={editor.artifact} editor={editor} reviewed={reviewed} pageFullWidth={pageFullWidth} save={save} signalEditing={signalEditing} /> : null}
-      {children}
+      <PageEditFailedContext value={failed}>
+        {editor.artifact ? <PageEditControls artifact={editor.artifact} editor={editor} reviewed={reviewed} pageFullWidth={pageFullWidth} save={save} signalEditing={signalEditing} /> : null}
+        {children}
+      </PageEditFailedContext>
     </PageEditContext>
   );
 }
