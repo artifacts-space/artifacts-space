@@ -124,6 +124,23 @@ on a second domain (`src/lib/page-host/rules.ts`).
   unused, so it leaves full screen too; `buildHtmlGuide` tells agents that a
   page that uses Escape itself calls `preventDefault`. An Escape pressed
   inside a frame of the page's own stays in that frame, as any key does.
+- One frame for each load of the artifact page, for an editor too. The
+  artifact page shows an editor the read view until the editable copy
+  arrives (`EditSurface`). For a web page, and every other format that
+  keeps its rendered view under Edit source (`keepsRenderedView` in
+  `page-lock-rules.ts`), the server hands `InlineBody` what it read
+  (`read`) and no view of its own, and `InlineBody` draws the locked page
+  through the components the unlocked page uses, in the same places, with
+  Edit source there from the first draw and waiting (disabled). React then
+  keeps the view when the copy arrives. Never draw the locked view through
+  another tree: React throws it away and builds it again, so the page
+  loads twice and loses what the reader did, and a row that arrives with
+  the editor moves it down (the owner saw both, 2026-12-04). The page files
+  key (`pageFilesKeyOf`) does not depend on the order the files are listed
+  in, because the read view and the editable copy list them in two queries
+  and files attached in one call share their times. Tests:
+  `e2e/html-artifact.spec.ts` ("when editing unlocks") and
+  `e2e/html-page-loads-once-db.spec.ts` on the real page.
 - `PAGE_HOST` unset (and not `next dev`): no page runs, and `PageFrame`
   draws nothing (`usePagesCanRun`). Tests: `rules.test.ts`,
   `frame-document.test.ts`, `frame-document-pages.test.ts`,

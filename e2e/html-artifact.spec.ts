@@ -37,6 +37,29 @@ test("should show the page running, with its script, in a frame on another origi
   await expect(page.locator(frameSelector)).toHaveAttribute("title", "Long html fixture");
 });
 
+test("should keep the running page, in its place, when editing unlocks", async ({ page }) => {
+  // The artifact page shows an editor the read view until the editable copy arrives. The frame drawn first must be
+  // the frame that stays: a second one loads the page again, and it once did, one row lower (the row of Edit source).
+  await page.goto("/dev/editor?kind=html&unlock=late");
+  const editSource = page.getByRole("button", { name: "Edit source" });
+  await expect(editSource, "Edit source holds its place from the first draw, and waits").toBeDisabled();
+  const shown = await runningPage(page);
+  await shown.getByRole("button", { name: "Add one" }).click();
+  await shown.getByRole("button", { name: "Add one" }).click();
+  await expect(shown.locator("#count")).toHaveText("2");
+  const frame = await page.locator(frameSelector).elementHandle();
+  const before = await page.locator("[data-slot=html-page]").boundingBox();
+
+  await page.getByRole("button", { name: "Load the editable copy" }).click();
+  await expect(editSource).toBeEnabled();
+  expect(await page.locator(frameSelector).evaluate((now, was) => now === was, frame), "the frame drawn first is still the frame").toBe(true);
+  await expect(shown.locator("#count"), "the page did not load again: it kept its count").toHaveText("2");
+  expect(await page.locator("[data-slot=html-page]").boundingBox(), "the page's box did not move").toEqual(before);
+  // Unlocked, the source opens as ever.
+  await editSource.click();
+  await expect(source(page)).toHaveValue(/^<!doctype html>/);
+});
+
 test("should give the page the whole width of the window, and most of its height", async ({ page, isMobile }) => {
   await openPage(page);
   await runningPage(page);

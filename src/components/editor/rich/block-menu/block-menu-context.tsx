@@ -36,13 +36,15 @@ export function useBlockMenuPage(): BlockMenuPage | null {
  * Block handles and the block menu for the editors inside, for one stored
  * artifact: links go to its page, the footer shows its last save, and
  * Comment opens its comments when `canComment`. Leave `stored` false for a
- * blank page nothing has been saved to yet.
+ * blank page nothing has been saved to yet. With no artifact (the artifact
+ * page before its editable copy has loaded) the editors inside have no
+ * block handles yet; it keeps its place in the tree for when one arrives.
  */
-export function BlockMenuFor({ artifact, canComment, stored = true, children }: { artifact: ArtifactDto; canComment: boolean; stored?: boolean; children: ReactNode }) {
-  const { publicId, updatedBy, updatedAt, harness } = artifact;
-  const value = useMemo<BlockMenuPage>(
-    () => ({ publicId: stored ? publicId : null, lastEdited: { editor: updatedBy, at: updatedAt, harness }, canComment }),
-    [stored, publicId, updatedBy, updatedAt, harness, canComment],
-  );
+export function BlockMenuFor({ artifact, canComment, stored = true, children }: { artifact: ArtifactDto | null; canComment: boolean; stored?: boolean; children: ReactNode }) {
+  const value = useMemo<BlockMenuPage | null>(() => {
+    if (!artifact) return null;
+    const { publicId, updatedBy, updatedAt, harness } = artifact;
+    return { publicId: stored ? publicId : null, lastEdited: { editor: updatedBy, at: updatedAt, harness }, canComment };
+  }, [stored, artifact, canComment]);
   return <BlockMenuPageContext value={value}>{children}</BlockMenuPageContext>;
 }

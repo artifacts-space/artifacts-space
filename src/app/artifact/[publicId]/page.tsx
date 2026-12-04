@@ -22,6 +22,7 @@ import { EditorIsland } from "@/components/artifact-page/editor-island";
 import { InlineBody, InlineSummary, InlineTitle } from "@/components/artifact-page/inline-fields";
 import { PageAttachedFiles } from "@/components/artifact-page/page-attached-files";
 import { PageConflictNotice, PageEditorChromeProvider } from "@/components/artifact-page/page-editor-chrome";
+import { keepsRenderedView } from "@/components/artifact-page/page-lock-rules";
 import { ReportDialog } from "@/components/artifact-page/report-dialog";
 import { StickyChrome } from "@/components/artifact-page/sticky-chrome";
 import { ArtifactView } from "@/components/artifact-view/artifact-view";
@@ -305,10 +306,13 @@ function BodyReadView({ viewable, files, mentions }: BodyProps) {
 /**
  * The body, unlocked for editors (with block handles and the block menu
  * once editing loads). In a Markdown artifact, readers right-click a block
- * to copy a link to it.
+ * to copy a link to it. An editor's web page, diagram, or board is drawn by
+ * InlineBody from the start (`read`), so unlocking never draws it again.
  */
 function LinkableBody({ canComment, ...body }: BodyProps & { canComment: boolean }) {
   const { viewable } = body;
+  const { view } = viewable;
+  if (viewable.canEdit && !viewable.version.versionId && keepsRenderedView(view.kind)) return <InlineBody canComment={canComment} read={{ kind: view.kind, content: view.content, language: view.language, title: view.title, files: body.files, pageKey: viewable.record.publicId }} />;
   return (
     <InlineBody canComment={canComment}>
       <ReaderBlockMenu publicId={viewable.record.publicId} enabled={viewable.view.kind === "markdown"}>
