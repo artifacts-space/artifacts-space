@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 
 import { isLocalDatabaseUrl } from "../../src/lib/db/database-url-rules";
+import { pageFileTypeFor } from "../../src/lib/page-files/rules";
 
 /**
  * Seeding for the e2e checks that need artifacts in a database. They run
@@ -112,13 +113,6 @@ export async function cleanUp(publicIds: readonly string[], userIds: readonly st
   pool = null;
 }
 
-/** The type a page file of this name is recorded with: by its extension, as an upload's would be. */
-function pageFileType(filename: string): string {
-  if (filename.endsWith(".css")) return "text/css";
-  if (filename.endsWith(".js")) return "text/javascript";
-  return "application/octet-stream";
-}
-
 /**
  * Records a finished page file of an HTML artifact (no bytes in storage: the page must not ask for it) and returns
  * its id. Every file recorded this way within one minute has the same attach time and the same creation time,
@@ -128,10 +122,13 @@ function pageFileType(filename: string): string {
 export async function attachTestPageFile(publicId: string, userId: string, pagePath: string): Promise<string> {
   const id = randomUUID();
   const filename = pagePath.split("/").at(-1) ?? pagePath;
+  // The app's own table of page file types: a path it would refuse fails here, and never seeds a row the app cannot make.
+  const type = pageFileTypeFor(pagePath);
+  if (!type) throw new Error(`${pagePath} cannot name a page file.`);
   await db().query(
     `insert into artifact_file (id, uploader_id, artifact_id, key, filename, content_type, size, status, attached_at, created_at, page_path)
      select $1, $2, id, $3, $4, $5, 12, 'ready', date_trunc('minute', now()), date_trunc('minute', now()), $6 from artifact where public_id = $7`,
-    [id, userId, `files/${id}/${filename}`, filename, pageFileType(filename), pagePath, publicId],
+    [id, userId, `files/${id}/${filename}`, filename, type.contentType, pagePath, publicId],
   );
   return id;
 }

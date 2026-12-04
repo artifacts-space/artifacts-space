@@ -136,6 +136,10 @@ test("should build one frame for an editor's web page with page files, under its
   // editable copy would hold the address behind it. So the test counts instead: every page frame the page ever
   // builds, from before its first script, how many there were when Edit source first worked, and every document a
   // frame loads. One frame built before the unlock, and still one after it: a second one is the bug.
+  // Which request the frame waits on: the dev server runs each effect twice, and the first address request's answer
+  // is dropped with the first run, so the frame starts on the second one's. The page sends its server actions one at
+  // a time, in the order asked, and the frame's effects run before the editor's (it is inside it), so both address
+  // requests are answered before the editable copy that unlocks the page. Checked over repeated runs.
   await page.addInitScript(() => {
     const built = new Set<Element>();
     let atUnlock: number | null = null;
@@ -159,7 +163,9 @@ test("should build one frame for an editor's web page with page files, under its
   const shown = page.frameLocator(frameSelector);
   await shown.getByRole("button", { name: "Add one" }).click();
   await expect(shown.locator("#count")).toHaveText("1");
-  // If the frame were only built after the unlock, one frame would prove nothing: `atUnlock` says it was there before.
-  expect(await page.evaluate(() => window.pageFrames?.()), "the page built one frame before editing unlocked, and none after").toEqual({ built: 1, atUnlock: 1 });
+  const frames = await page.evaluate(() => window.pageFrames?.());
+  // Asked first and alone: a frame that came only after the unlock is a lost race in this test, not the two-frame bug.
+  expect(frames?.atUnlock, "the frame was there before editing unlocked; if not, this run proves nothing about a second frame").toBe(1);
+  expect(frames?.built, "and the page built no second frame when editing unlocked").toBe(1);
   expect(frameLoads, "and the frame document loaded once").toHaveLength(1);
 });
