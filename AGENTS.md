@@ -128,7 +128,11 @@ Next.js code. This version differs from most training data:
   `editor.isDestroyed` (the new editor runs it again), or the page shows
   "This page couldn't load" (#267). The artifact page goes back to its read
   view on return and loads its editable copy again (`edit-surface.tsx`);
-  `e2e/artifact-back-db.spec.ts` holds both surfaces.
+  `e2e/artifact-back-db.spec.ts` holds both surfaces. Going to a page it
+  kept also changes the order of the kept pages, and React moves the hidden
+  ones in the document: an iframe moved that way loads again. A web
+  page's frame is kept through it (docs/agents/page-host.md, "A running
+  page stays through Back and Forward").
 
 ## Code standards
 

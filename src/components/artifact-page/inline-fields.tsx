@@ -5,8 +5,8 @@ import { EditorLoadingFallback } from "@/components/editor/document-editor";
 import { BlockMenuFor } from "@/components/editor/rich/block-menu/block-menu-context";
 import { LineField } from "@/components/line-field";
 
-import { usePageEdit, usePageEditFailed, type PageEdit } from "./page-edit-context";
-import type { BodyReadCopy } from "./page-lock-rules";
+import { usePageEdit, usePageEditFailed, usePageShownAtLock, type PageEdit } from "./page-edit-context";
+import { lockedBodyCopy, type BodyReadCopy } from "./page-lock-rules";
 
 /*
  * The parts of an artifact page that unlock for editors: each renders the
@@ -49,9 +49,9 @@ export function InlineSummary({ children }: { children: React.ReactNode }) {
 /** A locked page takes no edit: its Edit source waits. */
 const waits = () => undefined;
 
-/** The body before the editable copy has loaded: the rendered view of what the server read, where the unlocked page draws it. */
-function lockedBody(read: BodyReadCopy, locked: LockedState): InlineContentProps {
-  return { ...read, revision: 0, sourceOpen: false, locked, onChange: waits, onShowSource: waits };
+/** The body while the page is locked: the rendered view of the copy it waits on (lockedBodyCopy), where the unlocked page draws it. */
+function lockedBody(copy: BodyReadCopy, locked: LockedState): InlineContentProps {
+  return { ...copy, revision: 0, sourceOpen: false, locked, onChange: waits, onShowSource: waits };
 }
 
 /**
@@ -91,12 +91,15 @@ function unlockedBody({ artifact, draft, revision, sourceOpen, update, showSourc
  * Edit source moves; the button is hidden, with its room kept, once the
  * copy could not load. Drawn from `children` instead, the view was thrown
  * away and built again at that moment: the page loaded twice, one row
- * lower the second time. e2e/html-artifact.spec.ts holds it.
+ * lower the second time. A page locked again (Back) draws what it showed
+ * when it was put away, so the view stays through that as well.
+ * e2e/html-artifact.spec.ts holds both.
  */
 export function InlineBody({ canComment = false, read, children }: { canComment?: boolean; read?: BodyReadCopy | null | undefined; children?: React.ReactNode }) {
   const edit = usePageEdit();
   const locked: LockedState = usePageEditFailed() ? "failed" : "loading";
-  const body = edit ? unlockedBody(edit, read) : read && lockedBody(read, locked);
+  const waiting = lockedBodyCopy(read, usePageShownAtLock());
+  const body = edit ? unlockedBody(edit, read) : waiting && lockedBody(waiting, locked);
   if (!body) return children;
   return (
     // While the rich editor's code loads, the read view stays in place.

@@ -3,16 +3,19 @@ import type { FileDto } from "@/lib/files/types";
 import type { SyntaxLine } from "@/lib/syntax/tokens";
 
 /**
- * The artifact page's saved copy is null while the page is locked to its read
- * view: before its editable copy first loads, and again after the page was put
- * away and came back (edit-surface.tsx). Only loading that copy unlocks it.
+ * The artifact page is locked to its read view before its editable copy first
+ * loads (there is no saved copy yet), and again after the page was put away
+ * and came back (edit-surface.tsx). Only loading that copy unlocks it.
  */
 
 /**
- * What a save's answer makes of the saved copy. A locked page stays locked: a
- * save sent as the page was put away can answer after it came back, and
- * unlocking on it would show the old draft just before the loaded copy
- * replaces it, dropping whatever was typed in between.
+ * What a save's answer makes of the saved copy. It never unlocks a page:
+ * a page with no copy yet stays without one, since only loading the
+ * editable copy unlocks it. A page locked again holds its lock apart from
+ * the copy (usePageEditor), so there the copy takes the answer and the
+ * page stays locked: a save sent as the page was put away can answer after
+ * it came back, and unlocking on it would show the old draft just before
+ * the loaded copy replaces it, dropping whatever was typed in between.
  */
 export function savedCopyAfterSave<T>(current: T | null, answer: T): T | null {
   return current === null ? null : answer;
@@ -31,10 +34,9 @@ const keptKinds: ReadonlySet<string> = new Set(["html", "json", "svg", "mermaid"
  * page then draws that view where the unlocked one will, under an Edit
  * source that waits, so on the first unlock the view is not drawn a second
  * time (a web page would load again, and lose what the reader did in it)
- * and nothing under it moves. Only the first unlock: a page that was put
- * away and came back (Back) is locked again on the copy the server read for
- * it, which can be older than the last save, so a web page there still
- * loads again for each copy that differs, as it did before this rule.
+ * and nothing under it moves. A page that was put away and came back
+ * (Back) is locked again, and draws what it showed when it was put away
+ * (lockedBodyCopy), so the view stays through that too.
  * An interface is not one: whether it opens in the block editor depends on
  * its content.
  */
@@ -70,4 +72,22 @@ export interface BodyReadCopy {
 export function lockedReadCopy(viewer: { canEdit: boolean; versionId: string | null }, copy: BodyReadCopy): BodyReadCopy | null {
   if (!viewer.canEdit || viewer.versionId !== null) return null;
   return keepsRenderedView(copy.kind) ? copy : null;
+}
+
+/**
+ * What a locked body draws. Before the page first unlocks: what the server
+ * read (`read`; null when the body is the server's own view, and then
+ * nothing is drawn from a copy). Locked again, after the page was put away
+ * and came back: what it showed when it was put away (`shown`: the draft,
+ * with the saved copy's files), never the server's copy, which can be
+ * older than the draft. The view then stays exactly as the reader left it
+ * until the editable copy arrives, and a web page loads again only when
+ * that copy differs. A draft whose format no longer keeps its rendered
+ * view falls back to what the server read. The server's colors (`lines`)
+ * stay for as long as the content is the content the server colored.
+ */
+export function lockedBodyCopy(read: BodyReadCopy | null | undefined, shown: BodyReadCopy | null): BodyReadCopy | null {
+  if (!read) return null;
+  if (!shown || !keepsRenderedView(shown.kind)) return read;
+  return { ...shown, lines: shown.content === read.content ? read.lines : undefined };
 }

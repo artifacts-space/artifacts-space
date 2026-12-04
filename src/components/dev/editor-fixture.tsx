@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
 
 import type { SaveArtifact } from "@/components/app/artifact-editor/use-autosave";
 import { ArtifactHeader } from "@/components/artifact-page/artifact-header";
@@ -60,17 +60,16 @@ const FIXTURE_AGENT_SUMMARY = "An agent rewrote this summary.";
  * before the person's first save, which goes through over it, as the server
  * does (src/lib/artifact-save.ts).
  */
-function useMemorySave(initial: ArtifactDto, agentFirst: boolean, files: FixtureFiles): SaveArtifact {
-  const saved = useRef(initial);
+function useMemorySave(savedRef: RefObject<ArtifactDto>, agentFirst: boolean, files: FixtureFiles): SaveArtifact {
   const agentPending = useRef(agentFirst);
   return useCallback((_id, changes) => {
     const overAgents = agentPending.current;
     agentPending.current = false;
-    const before = overAgents ? { ...saved.current, summary: FIXTURE_AGENT_SUMMARY } : saved.current;
+    const before = overAgents ? { ...savedRef.current, summary: FIXTURE_AGENT_SUMMARY } : savedRef.current;
     // As the server does: a save answers with the artifact's files as they are now.
-    saved.current = { ...before, ...changes, files: files.get(), updatedAt: new Date().toISOString() };
-    return Promise.resolve({ success: true, data: saved.current, savedOverAgents: overAgents });
-  }, [files]);
+    savedRef.current = { ...before, ...changes, files: files.get(), updatedAt: new Date().toISOString() };
+    return Promise.resolve({ success: true, data: savedRef.current, savedOverAgents: overAgents });
+  }, [savedRef, files]);
 }
 
 /**
@@ -106,6 +105,8 @@ const keepSignalInTab = () => Promise.resolve(null);
 
 interface FixtureEditorProps {
   artifact: ArtifactDto;
+  /** The artifact as the last save in the tab left it: the editable copy a late page loads. */
+  savedRef: RefObject<ArtifactDto>;
   /** The page starts locked, on its read view, and unlocks when the test presses the button. */
   late: boolean;
   save: SaveArtifact;
@@ -117,19 +118,26 @@ interface FixtureEditorProps {
  * The page's edit state. With `late` it starts as the artifact page does
  * for an editor (EditSurface): locked, on its read view, until the editable
  * copy arrives, which here is when the test presses "Load the editable
- * copy"; "Fail the editable copy" is the load that did not go through. The
- * buttons are out of the page's flow and stay, so they move nothing.
+ * copy" (the copy is the last save in the tab, as the server's is); "Fail
+ * the editable copy" is the load that did not go through. "Lock the page
+ * again" is what the artifact page does when the reader comes back to it
+ * with Back: locked, until the editable copy loads anew. The fixture has
+ * no server, so its read copy never catches up with a save, as the
+ * server's can lag behind one. The buttons are out of the page's flow and
+ * stay, so they move nothing.
  */
-function LateEditor({ artifact, save, onSaved, children }: Omit<FixtureEditorProps, "late">) {
+function LateEditor({ savedRef, save, onSaved, children }: Omit<FixtureEditorProps, "late" | "artifact">) {
   const editor = usePageEditor(null, onSaved);
-  const { start } = editor;
+  const { start, lock } = editor;
   const [failed, setFailed] = useState(false);
   const settled = editor.artifact !== null || failed;
   return (
     <PageEditFrame editor={editor} reviewed={false} save={save} signalEditing={keepSignalInTab} failed={failed}>
-      <div className="fixed right-2 bottom-2 z-50 flex gap-2">
+      {/* Wraps on a phone, where three buttons in one row would start off the screen. Only the buttons take presses: the row lies over the page. */}
+      <div className="pointer-events-none fixed right-2 bottom-2 left-2 z-50 flex flex-wrap justify-end gap-2 *:pointer-events-auto">
+        <Button type="button" variant="outline" size="sm" disabled={editor.artifact === null} onClick={lock}>Lock the page again</Button>
         <Button type="button" variant="outline" size="sm" disabled={settled} onClick={() => { setFailed(true); }}>Fail the editable copy</Button>
-        <Button type="button" variant="outline" size="sm" disabled={settled} onClick={() => { start(artifact); }}>Load the editable copy</Button>
+        <Button type="button" variant="outline" size="sm" disabled={settled} onClick={() => { start(savedRef.current); }}>Load the editable copy</Button>
       </div>
       {children}
     </PageEditFrame>
@@ -137,9 +145,9 @@ function LateEditor({ artifact, save, onSaved, children }: Omit<FixtureEditorPro
 }
 
 /** The fixture's page editor: unlocked from the start, or `late`. */
-function FixtureEditor({ late, ...props }: FixtureEditorProps) {
+function FixtureEditor({ late, artifact, ...props }: FixtureEditorProps) {
   if (late) return <LateEditor {...props} />;
-  return <PageInlineEditor artifact={props.artifact} reviewed={false} onSaved={props.onSaved} save={props.save} signalEditing={keepSignalInTab}>{props.children}</PageInlineEditor>;
+  return <PageInlineEditor artifact={artifact} reviewed={false} onSaved={props.onSaved} save={props.save} signalEditing={keepSignalInTab}>{props.children}</PageInlineEditor>;
 }
 
 /**
@@ -175,7 +183,8 @@ export function EditorFixture({ kind, failingSaves = false, agentSaves = false, 
   const [seeded] = useState(() => (pageFiles ? [fixturePageFile("css/site.css", 120, "00000000-0000-4000-8000-0000000000c1"), fixturePageFile("img/logo.png", 2048, "00000000-0000-4000-8000-0000000000c2")] : []));
   const artifact = useMemo(() => ({ ...fixtureArtifact({ id: `fixture-${kind}`, kind: samples[kind].kind, title: `Long ${kind} fixture`, content: samples[kind].content() }), files: seeded }), [kind, seeded]);
   const [files] = useState(() => fixtureFiles(seeded));
-  const save = useMemorySave(artifact, agentSaves, files);
+  const savedRef = useRef(artifact);
+  const save = useMemorySave(savedRef, agentSaves, files);
   const onSaved = useCallback(() => undefined, []);
   const attachApi = useMemoryAttach(artifact, files);
   return (
@@ -190,7 +199,7 @@ export function EditorFixture({ kind, failingSaves = false, agentSaves = false, 
             {/* As on the artifact page: the column is the document's drop zone, and here its uploads stay in the tab. */}
             <EditorMediaProvider upload={fixtureMediaUpload} urlFor={fixtureMediaUrl}>
             <div {...dropZoneProps()}>
-            <FixtureEditor artifact={artifact} late={lateUnlock} onSaved={onSaved} save={save}>
+            <FixtureEditor artifact={artifact} savedRef={savedRef} late={lateUnlock} onSaved={onSaved} save={save}>
               <InlineTitle>{artifact.title}</InlineTitle>
               <InlineSummary><p className="mt-4 text-md leading-7 text-muted-foreground">{artifact.summary}</p></InlineSummary>
               <PageConflictNotice />

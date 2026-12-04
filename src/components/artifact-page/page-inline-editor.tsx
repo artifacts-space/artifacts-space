@@ -11,9 +11,9 @@ import { askToAttach } from "@/components/files/attach-bridge";
 import type { ArtifactDto } from "@/lib/artifact-types";
 import { attachesBeside, attachLabel } from "@/lib/files/loose-rules";
 
-import { PageEditContext, PageEditFailedContext, type PageEdit } from "./page-edit-context";
+import { PageEditContext, PageEditFailedContext, PageShownAtLockContext, type PageEdit } from "./page-edit-context";
 import { useOwnSaves, usePublishPageEditorChrome, type PageEditorChrome } from "./page-editor-chrome";
-import { savedCopyAfterSave } from "./page-lock-rules";
+import { savedCopyAfterSave, type BodyReadCopy } from "./page-lock-rules";
 import { ownSaveBase } from "./restore-base-rules";
 import { saveIndicatorFor } from "./save-indicator-rules";
 import { usePageFullWidth } from "./use-page-full-width";
@@ -33,29 +33,43 @@ const placeholderDraft: ArtifactDraft = { title: "", icon: null, summary: "", co
  * unlocks, and a menu or picker opened before then stays open.
  */
 export function usePageEditor(initial: ArtifactDto | null, onSaved: (artifact: ArtifactDto) => void, onAutosaved: (artifact: ArtifactDto) => void = onSaved) {
-  const [artifact, setArtifact] = useState(initial);
+  /** The latest saved copy the page holds: null until one first loads, and kept while the page is locked again. */
+  const [saved, setSaved] = useState(initial);
+  /** Locked again: the page was put away and came back, and waits for its editable copy anew (`lock`). */
+  const [relocked, setRelocked] = useState(false);
+  // Null while the page is locked, before the first load and after `lock`: nothing edits then.
+  const artifact = relocked ? null : saved;
   const { draft, update, replace, reset, remount, revision } = useArtifactDraft(initial ?? placeholderDraft);
   const [sourceOpen, setSourceOpen] = useState(false);
 
   // A save's answer never unlocks a locked page (page-lock-rules.ts).
   const onUpdated = useCallback((next: ArtifactDto) => {
-    setArtifact((current) => savedCopyAfterSave(current, next));
+    setSaved((current) => savedCopyAfterSave(current, next));
     onSaved(next);
   }, [onSaved]);
   /** An autosave's answer: the editor already shows it, so the page around it can catch up later (`onAutosaved`). */
   const autosaved = useCallback((next: ArtifactDto) => {
-    setArtifact((current) => savedCopyAfterSave(current, next));
+    setSaved((current) => savedCopyAfterSave(current, next));
     onAutosaved(next);
   }, [onAutosaved]);
 
   /** Unlocks editing with the editable copy once it has loaded. */
   const start = useCallback((loaded: ArtifactDto) => {
-    setArtifact(loaded);
+    setSaved(loaded);
     reset(loaded);
+    setRelocked(false);
   }, [reset]);
 
-  /** Back to the read view until `start` is called again: for a page that was away and must load its editable copy anew. */
-  const lock = useCallback(() => { setArtifact(null); }, []);
+  /**
+   * Back to the read view until `start` is called again: for a page that was away and must load its editable copy
+   * anew. The draft and the saved copy stay, so the body keeps showing what it showed (`shownAtLock`); a save's
+   * answer that arrives now is kept too, and unlocks nothing.
+   */
+  const lock = useCallback(() => { setRelocked(true); }, []);
+  const shownAtLock = useMemo<BodyReadCopy | null>(() => {
+    if (!relocked || !saved) return null;
+    return { kind: draft.kind, content: draft.content, language: draft.language, title: draft.title, files: saved.files, pageKey: saved.publicId };
+  }, [relocked, saved, draft]);
 
   const restored = useCallback((next: ArtifactDto) => {
     reset(next);
@@ -89,7 +103,7 @@ export function usePageEditor(initial: ArtifactDto | null, onSaved: (artifact: A
     changedFrames,
   }), [artifact, draft, update, onUpdated, revision, sourceOpen, toggleSource, changedFrames]);
 
-  return { artifact, draft, replace, sourceOpen, toggleSource, onUpdated, autosaved, restored, start, lock, value, caughtUp, caughtUpWith, dismissCaughtUp };
+  return { artifact, draft, replace, sourceOpen, toggleSource, onUpdated, autosaved, restored, start, lock, shownAtLock, value, caughtUp, caughtUpWith, dismissCaughtUp };
 }
 
 type PageEditor = ReturnType<typeof usePageEditor>;
@@ -177,8 +191,10 @@ export function PageEditFrame({ editor, reviewed, pageFullWidth, save, signalEdi
   return (
     <PageEditContext value={editor.value}>
       <PageEditFailedContext value={failed}>
-        {editor.artifact ? <PageEditControls artifact={editor.artifact} editor={editor} reviewed={reviewed} pageFullWidth={pageFullWidth} save={save} signalEditing={signalEditing} /> : null}
-        {children}
+        <PageShownAtLockContext value={editor.shownAtLock}>
+          {editor.artifact ? <PageEditControls artifact={editor.artifact} editor={editor} reviewed={reviewed} pageFullWidth={pageFullWidth} save={save} signalEditing={signalEditing} /> : null}
+          {children}
+        </PageShownAtLockContext>
       </PageEditFailedContext>
     </PageEditContext>
   );

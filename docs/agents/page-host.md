@@ -148,21 +148,59 @@ on a second domain (`src/lib/page-host/rules.ts`).
     moves then either.
   - Only someone who may edit, served the latest save, gets the copy;
     `page-lock-rules.test.ts` fails if a reader would.
-  - This holds for the first unlock. A page that was put away and came
-    back (Back) is locked again on the copy the server read for it, which
-    can be older than the last save, so a web page there still loads again
-    for each copy that differs.
+  - A page that was put away and came back (Back) is locked again until
+    its editable copy loads anew (`EditSurface`). The locked body then
+    draws what it showed when it was put away: the draft, with the saved
+    copy's files (`lockedBodyCopy`, `PageShownAtLockContext`), never the
+    copy the server read, which can be older than the draft. Nothing in it
+    changes until the editable copy arrives, and a web page loads again
+    only when that copy differs (someone else saved meanwhile).
   - The page files key (`pageFilesKeyOf`) does not depend on the order the
     files are listed in: the read view and the editable copy list them in
     two queries, and files attached in one call share their times.
 
   Tests: `e2e/html-artifact.spec.ts` (the tests on
   `/dev/editor?unlock=late`, which starts locked; with `&files=1` the read
-  copy lists the page files in the other order than the editable copy)
+  copy lists the page files in the other order than the editable copy;
+  "Lock the page again" is the lock of a page that came back)
   and `e2e/html-page-loads-once-db.spec.ts` on the real page, with and
   without page files. The server's lines are used only when they spell
   the JSON exactly (`linesSpell`), since a code block draws its text from
   its lines.
+- A running page stays through Back and Forward. The router keeps the
+  pages of this site a reader left, hidden, and draws them as a list with
+  the one on screen first. Going to a page it kept changes that order,
+  and React moves the hidden pages in front of it in the document with
+  `insertBefore`. A frame taken out of the document and put back loads
+  again, and it did so while its page of the site was hidden, when
+  nothing listened: the frame document's "ready" went unheard, so the
+  reader came back to a blank frame, and then to "This page stopped
+  answering" once the site's question timed out. The owner's artifact page
+  did that after Back, Forward, Back (2026-12-04). Two parts hold it:
+  - `keepPagesThroughMoves` (`page-frame-moves.ts`), called when the first
+    page frame is drawn, makes `insertBefore` and `appendChild` move with
+    `moveBefore` when what they move is already in the document, stays in
+    the same document, and holds a page frame. `moveBefore` moves without
+    taking out, so the frame keeps its page and what the reader did in
+    it. Every other call is untouched. It replaces two methods of
+    `Node.prototype`, because the move is React's and nothing else can
+    reach it; drop it when React moves with `moveBefore` itself.
+  - A browser without `moveBefore` still loads the moved frame again.
+    While a page of the site is put away its effects are off, so
+    `usePageHandshake` only notes a load that happens then, and asks
+    nothing (a question then could only time out). When the page of the
+    site is shown again, the frame starts the page anew in a new load
+    (`onLoadedAway`), as "Show the page again" does. What the reader did
+    in the page is lost there; the page is not.
+
+  Never move a part of the document that holds a page frame by taking it
+  out and putting it back (a portal target that changes, a list that
+  re-parents its items): use `moveBefore`, or keep it where it is.
+  Tests: `e2e/html-artifact.spec.ts` (Back, Forward, Back keeps the frame
+  and its count with one load of the frame document; with `moveBefore`
+  taken away, the page runs again and is not closed) and
+  `e2e/artifact-back-db.spec.ts` on the real artifact page and the
+  workspace pane.
 - `PAGE_HOST` unset (and not `next dev`): no page runs, and `PageFrame`
   draws nothing (`usePagesCanRun`). Tests: `rules.test.ts`,
   `frame-document.test.ts`, `frame-document-pages.test.ts`,
