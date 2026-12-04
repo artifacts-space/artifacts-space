@@ -7,7 +7,8 @@ import type { ArtifactDto } from "@/lib/artifact-types";
 
 /*
  * Whether artifacts_create and artifacts_update send the saved content back
- * (`returnContent`), and `contentAdjusted` when the save stored other text,
+ * (`returnContent`), `contentAdjusted` when the save stored other text, and
+ * `skippedHtml` when the Markdown sent holds raw HTML the page skips,
  * through the real MCP server and client over an in-memory transport.
  * Storage is mocked at the data layer.
  */
@@ -38,9 +39,9 @@ const { registerArtifactTools } = await import("./artifact-tools");
 const publicId = "4fXkP9qR2sT7vW1yZ3aB5c";
 const page = "<!doctype html><html><body><h1>Launch</h1></body></html>";
 
-function dto(content: string): ArtifactDto {
+function dto(content: string, kind: ArtifactDto["kind"] = "html"): ArtifactDto {
   return {
-    id: "internal-1", publicId, title: "Launch", icon: null, theme: null, cover: null, fullWidth: false, sheetFormat: { banding: null, align: {} }, allowCsvDownload: false, summary: "", content, kind: "html", language: "", project: null, tags: [], sessionId: "", source: "",
+    id: "internal-1", publicId, title: "Launch", icon: null, theme: null, cover: null, fullWidth: false, sheetFormat: { banding: null, align: {} }, allowCsvDownload: false, summary: "", content, kind, language: "", project: null, tags: [], sessionId: "", source: "",
     visibility: "private", comments: "team", showInSearch: false, teamId: null, authorId: "agent-1", originalAuthorId: null, pendingSharing: null, pendingEdit: null, pendingComments: null, harness: null,
     files: [], updatedBy: null, metadata: {}, createdAt: "2026-11-24T00:00:00.000Z", updatedAt: "2026-11-24T00:00:00.000Z",
   };
@@ -62,11 +63,14 @@ afterEach(async () => {
   await client.close();
 });
 
-async function artifactFrom(name: string, args: Record<string, unknown>) {
+async function resultOf(name: string, args: Record<string, unknown>) {
   const result = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: { text: string }[] };
   expect(result.isError).not.toBe(true);
-  const parsed = JSON.parse(result.content[0]?.text ?? "{}") as { artifact: Record<string, unknown> };
-  return parsed.artifact;
+  return JSON.parse(result.content[0]?.text ?? "{}") as { artifact: Record<string, unknown>; skippedHtml?: string };
+}
+
+async function artifactFrom(name: string, args: Record<string, unknown>) {
+  return (await resultOf(name, args)).artifact;
 }
 
 describe("artifacts_create result", () => {
@@ -123,5 +127,36 @@ describe("artifacts_update result", () => {
     data.updateArtifact.mockResolvedValue(dto(page));
     const artifact = await artifactFrom("artifacts_update", { id: publicId, title: "Launch day", returnContent: true });
     expect(artifact.content).toBe(page);
+  });
+});
+
+describe("skippedHtml in write results", () => {
+  const table = "| Piece | What |\n|---|---|\n| App | a <div>box</div> |\n";
+
+  it("should name the skipped tag and its line when a Markdown artifact is created with raw HTML", async () => {
+    data.createArtifact.mockResolvedValue(dto(table, "markdown"));
+    const result = await resultOf("artifacts_create", { title: "Plan", content: table });
+    expect(result.skippedHtml).toContain("`<div>` (line 3)");
+  });
+
+  it("should leave skippedHtml out when the Markdown has only a placeholder", async () => {
+    const placeholder = "Agents post as claude via <name>.\n";
+    data.createArtifact.mockResolvedValue(dto(placeholder, "markdown"));
+    expect(await resultOf("artifacts_create", { title: "Plan", content: placeholder })).not.toHaveProperty("skippedHtml");
+  });
+
+  it("should leave skippedHtml out when the artifact is not Markdown", async () => {
+    data.createArtifact.mockResolvedValue(dto(page));
+    expect(await resultOf("artifacts_create", { title: "Launch", kind: "html", content: page })).not.toHaveProperty("skippedHtml");
+  });
+
+  it("should report it when an update sends Markdown with raw HTML", async () => {
+    data.updateArtifact.mockResolvedValue(dto(table, "markdown"));
+    expect((await resultOf("artifacts_update", { id: publicId, content: table })).skippedHtml).toContain("`<div>`");
+  });
+
+  it("should leave skippedHtml out when the update sent no content", async () => {
+    data.updateArtifact.mockResolvedValue(dto(table, "markdown"));
+    expect(await resultOf("artifacts_update", { id: publicId, title: "Plan v2" })).not.toHaveProperty("skippedHtml");
   });
 });

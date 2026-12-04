@@ -1,4 +1,4 @@
-import type { Options } from "react-markdown";
+import type { PluggableList } from "unified";
 import remarkGfm from "remark-gfm";
 
 import { remarkBlockColors } from "@/lib/block-colors/remark-block-colors";
@@ -12,5 +12,7 @@ import { remarkPlaceholderTags } from "@/lib/markdown/remark-placeholder-tags";
  * colors, `<br>` in a table cell as a line break, and placeholders such as
  * `<name>` as text. The comment box judges what it writes by the same reading
  * (src/components/comments/thread-reading.ts), so keep the two on this list.
+ * MCP write results find the raw HTML the page skips with it too
+ * (src/lib/markdown/skipped-html-rules.ts).
  */
-export const markdownSyntaxPlugins: NonNullable<Options["remarkPlugins"]> = [remarkGfm, remarkFenceInfo, remarkBlockColors, remarkCellBreaks, remarkPlaceholderTags];
+export const markdownSyntaxPlugins: PluggableList = [remarkGfm, remarkFenceInfo, remarkBlockColors, remarkCellBreaks, remarkPlaceholderTags];

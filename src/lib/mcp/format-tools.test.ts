@@ -136,4 +136,14 @@ describe("validationReport", () => {
   it("should list the problems when content is invalid", () => {
     expect(validationReport("json", "{")).toMatch(/^Invalid json content/);
   });
+
+  it("should warn about raw HTML when Markdown holds a tag the page skips", () => {
+    const report = validationReport("markdown", "| a |\n| --- |\n| x <div>y</div> |\n");
+    expect(report).toMatch(/^Valid markdown content, with warnings:\n- Warning: The page does not show raw HTML/);
+    expect(report).toContain("`<div>` (line 3)");
+  });
+
+  it("should confirm Markdown when its only tags are a cell break and a placeholder", () => {
+    expect(validationReport("markdown", "| a |\n| --- |\n| one<br>two, as <name> |\n")).toBe("Valid markdown content. It is ready to save.");
+  });
 });

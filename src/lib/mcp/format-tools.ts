@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { validateArtifactContent } from "@/lib/artifact-content";
+import { skippedHtmlField } from "@/lib/markdown/skipped-html-rules";
 import { blockHues } from "@/lib/block-colors/block-color-rules";
 import { formatInfo, type FormatKind } from "@/lib/artifact-formats";
 import { artifactKinds } from "@/lib/artifact-types";
@@ -105,9 +106,12 @@ export function formatGuide(kind?: FormatKind): string {
 /** Validation feedback for agents, in plain text. */
 export function validationReport(kind: FormatKind, content: string): string {
   const result = validateArtifactContent(kind, content);
-  if (result.issues.length === 0) return `Valid ${kind} content. It is ready to save.`;
+  // Markdown's skipped HTML is reported here and in write results, not by validateArtifactContent, which the web editor runs on every keystroke.
+  const skipped = kind === "markdown" ? skippedHtmlField(content).skippedHtml : undefined;
+  const lines = [result.message, skipped ? `- Warning: ${skipped}` : ""].filter(Boolean);
+  if (lines.length === 0) return `Valid ${kind} content. It is ready to save.`;
   const verdict = result.valid ? `Valid ${kind} content, with warnings:` : `Invalid ${kind} content. Fix these and validate again:`;
-  return `${verdict}\n${result.message}`;
+  return `${verdict}\n${lines.join("\n")}`;
 }
 
 /**

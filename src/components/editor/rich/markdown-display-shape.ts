@@ -43,7 +43,7 @@ interface Outline {
   rows?: string[][];
 }
 
-/** The read view's reading, with placeholders such as `<name>` as text, as it shows them (markdown-syntax.ts). */
+/** The read view's reading, with placeholders such as `<name>` as text, as it shows them (src/lib/markdown/syntax-plugins.ts). */
 const reader = unified().use(remarkParse).use(remarkGfm).use(remarkPlaceholderTags);
 
 function squash(text: string): string {

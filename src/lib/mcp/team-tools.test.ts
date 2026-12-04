@@ -170,6 +170,22 @@ describe("comment_update", () => {
     expect(access.getViewableArtifact).not.toHaveBeenCalled();
   });
 
+  it("should say which raw HTML comments skip when the edited body holds a tag", async () => {
+    service.updateComment.mockResolvedValue({ comment: { ...view, edited: true }, mentions: { notified: [], refused: [] } });
+
+    const result = await call("comment_update", { comment: "c1", body: "See\n\n<div>x</div>" });
+
+    expect(result).toMatchObject({ skippedHtml: expect.stringContaining("Comments do not show raw HTML, so they skip `<div>` (line 3).") as unknown });
+  });
+
+  it("should leave skippedHtml out when the edited body has no raw HTML", async () => {
+    service.updateComment.mockResolvedValue({ comment: { ...view, edited: true }, mentions: { notified: [], refused: [] } });
+
+    const result = await call("comment_update", { comment: "c1", body: "Ask <name> first" });
+
+    expect(result).not.toHaveProperty("skippedHtml");
+  });
+
   it("should pass the service's refusal through when the comment is someone else's", async () => {
     service.updateComment.mockRejectedValue(new UserFacingError("You can only change your own comments."));
     await expect(call("comment_update", { comment: "c2", body: "x" })).rejects.toThrow("You can only change your own comments.");
@@ -222,6 +238,23 @@ describe("comment_create", () => {
 
     expect(service.createComment).toHaveBeenCalledWith({ actorId: "agent-1", publicId, body: "Which beta?", parentId: undefined, quote: "the beta" });
     expect(result).toMatchObject({ comment: { quote: { untrustedText: "the beta" }, onTextThatChanged: false } });
+  });
+
+  it("should say which raw HTML comments skip when the body holds a tag", async () => {
+    service.createComment.mockResolvedValue({ comment: view, mentions: { notified: [], refused: [] } });
+
+    const result = await call("comment_create", { artifact: publicId, body: "Try <b>this</b>" });
+
+    expect(result).toMatchObject({ skippedHtml: expect.stringContaining("so they skip `<b>` (line 1)") as unknown });
+    expect(result).not.toMatchObject({ skippedHtml: expect.stringContaining("In the editor") as unknown });
+  });
+
+  it("should leave skippedHtml out when the body has no raw HTML", async () => {
+    service.createComment.mockResolvedValue({ comment: view, mentions: { notified: [], refused: [] } });
+
+    const result = await call("comment_create", { artifact: publicId, body: "Plain `<div>` in code" });
+
+    expect(result).not.toHaveProperty("skippedHtml");
   });
 
   it("should refuse a quote when the comment is a reply", async () => {

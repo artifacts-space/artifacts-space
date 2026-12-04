@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import Markdown from "react-markdown";
 
-import { markdownSyntaxPlugins } from "@/components/artifact-view/markdown-syntax";
+import { markdownSyntaxPlugins } from "@/lib/markdown/syntax-plugins";
 
 import { boxShape, treeShape, type TreeNode } from "./comment-shape";
 
