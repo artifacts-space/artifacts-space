@@ -9,6 +9,8 @@ import { askAgainOnFailure } from "@/lib/page-files/rules";
 import { PAGE_ANSWER_MS, pageFramePath, pageLabelFor, pageMessages, pageOrigin, pageSandbox } from "@/lib/page-host/rules";
 import { cn } from "@/lib/utils";
 
+import { keepPagesThroughMoves } from "./page-frame-moves";
+import { listenToFrame, stopListeningToFrame } from "./page-frame-ready";
 import { usePassRenewal, type PagePass } from "./page-renewal";
 
 /**
@@ -219,10 +221,31 @@ interface OpenQuestion {
  * frame document at another page of the site (`about.html`): that page is
  * not this HTML, so nothing is sent but the newest files address
  * (`onOpened`).
+ *
+ * The router keeps a page of this site that the reader left, hidden, for
+ * Back: its effects stop, so nothing here listens, and its frame stays in
+ * the document, where it can still load. What happens then is made up
+ * when the page of this site is shown again (the effect with `hereRef`):
+ * - A frame document that said "ready" to nobody (a browser without
+ *   `moveBefore` loads the frame again when React moves the hidden page,
+ *   page-frame-moves.ts; a page can also reload itself) gets its page
+ *   now, as it would have then, and one that said "opened" at another
+ *   page of the site gets the newest files address. The reader once came
+ *   back to a blank frame. The note of it is kept by page-frame-ready.ts.
+ * - A question asked while nothing listens could only time out, and close
+ *   a page that did nothing wrong, so none is asked then. One is owed
+ *   instead, for a load in that time (a `load` is also a slow image
+ *   arriving, which is no new document) and for a question that was open
+ *   when the page was put away, and is asked on return: a page that left
+ *   its frame meanwhile is still closed.
  */
 function usePageHandshake({ frameRef, origin, html, onLeft, onReady, onOpened, onEscape }: Handshake) {
   const [shown, setShown] = useState(false);
   const questionRef = useRef<OpenQuestion | null>(null);
+  /** This page of the site is on screen, so the listener below is on. */
+  const hereRef = useRef(false);
+  /** The site owes the frame a question: the frame loaded something, or a question was open, while this page of the site was put away. */
+  const owedRef = useRef(false);
 
   const ask = useCallback(() => {
     // One question at a time: a second load keeps the first question's deadline, with a new id to answer.
@@ -265,8 +288,34 @@ function usePageHandshake({ frameRef, origin, html, onLeft, onReady, onOpened, o
     return () => { window.removeEventListener("message", onMessage); };
   }, [frameRef, origin, send, ask, settle, onReady, onOpened, onEscape]);
   useEffect(() => settle, [settle]);
+  // After the listener above, so an answer to what is sent here is heard; its cleanup runs before `settle` drops an open question.
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return undefined;
+    hereRef.current = true;
+    const unheard = listenToFrame(frame);
+    const owed = owedRef.current;
+    owedRef.current = false;
+    // The frame document waits for the page: it said so unheard, or it loaded for the first time while nothing listened.
+    if (unheard === "ready" || (unheard === null && owed && !sentRef.current)) {
+      onReady();
+      send();
+    }
+    // At another page of the site it waits for the newest files address instead.
+    if (unheard === "opened") onOpened();
+    if (unheard !== null || owed) ask();
+    return () => {
+      hereRef.current = false;
+      owedRef.current = questionRef.current !== null;
+      stopListeningToFrame(frame);
+    };
+  }, [frameRef, onReady, onOpened, send, ask]);
 
   const onLoad = useCallback(() => {
+    if (!hereRef.current) {
+      owedRef.current = true;
+      return;
+    }
     if (!sentRef.current) send();
     ask();
   }, [send, ask]);
@@ -291,10 +340,13 @@ interface PageWindowProps {
  * (usePagePath settles it once): a new `src` would load the page again. A
  * later files address reaches the page through the frame document instead
  * (usePassRenewal), and is never put in `src`. A link of the page to
- * another page of its site moves the frame by itself; `src` stays.
+ * another page of its site moves the frame by itself; `src` stays. A move
+ * of the frame in the document keeps the page too, where the browser can
+ * (keepPagesThroughMoves).
  */
 function PageWindow({ origin, path, pass, html, title, onLeft, onEscape }: PageWindowProps) {
   const frameRef = useRef<HTMLIFrameElement>(null);
+  useLayoutEffect(keepPagesThroughMoves, []);
   const resend = usePassRenewal({ frameRef, origin, pass });
   const onReady = useCallback(() => { resend(); }, [resend]);
   // Another page of the site waits for an address to load from: the newest one, or, before any renewal, the one this load started on.

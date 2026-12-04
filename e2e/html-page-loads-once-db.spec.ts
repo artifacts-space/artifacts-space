@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { expect, test } from "./support/test";
 
+import { counterPage } from "./support/counter-page";
 import { attachTestPageFile, cleanUp, createTestArtifact, deleteFilesOf, localDatabaseEnabled, localDatabaseSkipReason, readyDevUser } from "./support/local-db";
 
 /**
@@ -26,20 +27,6 @@ test.afterAll(async () => {
 });
 
 const frameSelector = "iframe[data-slot=page-frame]";
-
-const counterPage = `<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><title>Counter</title></head>
-<body>
-<p>Clicks: <output id="count">0</output></p>
-<button type="button" id="add">Add one</button>
-<script>
-let clicks = 0;
-document.getElementById("add").addEventListener("click", () => { clicks += 1; document.getElementById("count").textContent = String(clicks); });
-</script>
-</body>
-</html>
-`;
 
 /** Holds the page's server actions back until `open` is called, so the editable copy arrives when the test says. */
 async function holdActions(page: Page, path: string): Promise<{ open: () => void }> {
