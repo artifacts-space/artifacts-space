@@ -1,4 +1,4 @@
-import { pageMessages } from "@/lib/page-host/rules";
+import { frameNotes, type WaitingWord } from "@/lib/page-host/frame-notes";
 
 /**
  * What a frame document said when nobody heard it.
@@ -18,25 +18,8 @@ import { pageMessages } from "@/lib/page-host/rules";
  * when a slow image of the page arrives, and that is no new document.
  */
 
-/** What a frame document says once it has loaded and waits for the site: "ready" for the page itself, "opened" at another page of its site. */
-export type WaitingWord = "ready" | "opened";
-
 /** A running page's frame (PageWindow in page-frame.tsx draws it). */
 const pageFrameSelector = "iframe[data-slot=page-frame]";
-
-/** The page frames whose own side listens now. */
-const listened = new WeakSet<HTMLIFrameElement>();
-/** The page frames whose frame document waits on a word their own side did not hear: the last one it said. */
-const unheard = new WeakMap<HTMLIFrameElement, WaitingWord>();
-/** Whether the document's listener is on. Per module: a dev reload starts again with empty notes, and the old listener's notes are read by nobody. */
-let noting = false;
-
-/** The word a message from a frame document waits on, or null for any other message. */
-function waitingWord(data: unknown): WaitingWord | null {
-  if (typeof data !== "object" || data === null || !("type" in data)) return null;
-  if (data.type === pageMessages.ready) return "ready";
-  return data.type === pageMessages.opened ? "opened" : null;
-}
 
 /** The origin a frame's `src` loads from, or null when it has none. */
 function originOf(frame: HTMLIFrameElement): string | null {
@@ -48,18 +31,19 @@ function originOf(frame: HTMLIFrameElement): string | null {
 }
 
 /**
- * Notes the page frame a waiting word came from, when its own side is not
- * listening. From that frame's window and its page host's origin only, as
- * the site's side takes it (the page shares both, and could say the word
- * itself: it then gets its own HTML, or its own files address, again,
- * which it has anyway).
+ * The notes, by page frame. A word counts from that frame's window and its
+ * page host's origin only, as the site's side takes it (the page shares
+ * both, and could say the word itself: it then gets its own HTML, or its
+ * own files address, again, which it has anyway). The rules are in
+ * frame-notes.ts, with their tests.
  */
+const notes = frameNotes<HTMLIFrameElement>({ windowOf: (frame) => frame.contentWindow, originOf });
+/** Whether the document's listener is on. Per module: a dev reload starts again with empty notes, and the old listener's notes are read by nobody. */
+let noting = false;
+
+/** Notes the page frame a waiting word came from, when its own side is not listening. */
 function noteUnheard(event: MessageEvent<unknown>) {
-  const word = waitingWord(event.data);
-  if (word === null) return;
-  for (const frame of document.querySelectorAll<HTMLIFrameElement>(pageFrameSelector)) {
-    if (frame.contentWindow === event.source && !listened.has(frame) && originOf(frame) === event.origin) unheard.set(frame, word);
-  }
+  notes.note(document.querySelectorAll<HTMLIFrameElement>(pageFrameSelector), event);
 }
 
 /**
@@ -72,13 +56,10 @@ export function listenToFrame(frame: HTMLIFrameElement): WaitingWord | null {
     noting = true;
     window.addEventListener("message", noteUnheard);
   }
-  listened.add(frame);
-  const word = unheard.get(frame) ?? null;
-  unheard.delete(frame);
-  return word;
+  return notes.listen(frame);
 }
 
 /** The site's side of `frame` stops listening: its page of the site was put away, or the frame is gone. */
 export function stopListeningToFrame(frame: HTMLIFrameElement): void {
-  listened.delete(frame);
+  notes.stop(frame);
 }

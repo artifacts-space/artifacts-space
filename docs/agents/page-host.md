@@ -209,7 +209,11 @@ on a second domain (`src/lib/page-host/rules.ts`).
     the site is shown again:
     - A frame document's "ready" that nobody heard is noted by one
       listener for the whole document, which no effect turns off
-      (`page-frame-ready.ts`), and answered on return: the frame document
+      (`page-frame-ready.ts`; its rules, with their tests, are
+      `frameNotes` in `src/lib/page-host/frame-notes.ts`: only from that
+      frame's window and origin, only while its own side does not listen,
+      the last word wins, and a note is handed back once), and answered on
+      return: the frame document
       gets the page then. So is its "opened" at another page of the
       site, which gets the newest files address. What the reader did in
       the page is lost there; the page is not. Only these two words count

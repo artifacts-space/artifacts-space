@@ -150,6 +150,8 @@ test("should show another page of the site again when it loads again while its p
   await page.waitForURL((url) => url.pathname === "/");
   await expect(page.locator(frameSelector)).toBeHidden();
   expect(inFrame, "the page's frame has a document to load again").not.toBeNull();
+  // Leaving moves nothing (the page the reader went to is drawn before this one), so the frame holds the document it held.
+  expect(await (await page.locator(frameSelector).elementHandle()).contentFrame(), "the frame was kept while its page of this site was put away").toBe(inFrame);
   const loadedAgain = page.waitForEvent("framenavigated", (navigated) => navigated === inFrame);
   // The reload can end the call that asked for it; `loadedAgain` is what says it happened.
   await inFrame?.evaluate(() => { location.reload(); }).catch(() => undefined);
