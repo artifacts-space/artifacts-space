@@ -23,7 +23,13 @@
  * an edited one writes the brackets as `&lt;name&gt;`, the same text.
  */
 
-/** Every HTML element name, current and obsolete, that a browser draws as an element, plus `svg` and `math`. */
+/**
+ * Every HTML element name, current and obsolete, that a browser draws as an
+ * element, plus `svg` and `math`. The names of SVG and MathML children
+ * (`text`, `use`, `g`, `mi`) are left out on purpose: outside an `<svg>` or
+ * `<math>` block a browser draws none of them, and writers use names such as
+ * `<text>` as placeholders. Inside such a block, the whole block is HTML.
+ */
 const htmlElements: ReadonlySet<string> = new Set([
   "a", "abbr", "acronym", "address", "applet", "area", "article", "aside", "audio",
   "b", "base", "basefont", "bdi", "bdo", "bgsound", "big", "blink", "blockquote", "body", "br", "button",

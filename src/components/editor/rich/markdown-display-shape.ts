@@ -140,10 +140,16 @@ function isEmptyParagraph(node: JSONContent): boolean {
   return node.type === "paragraph" && !squash(editorText(node));
 }
 
+/** The read view's blocks for `markdown`, with its transforms run (placeholders as text). */
+function readTree(markdown: string): Outline[] {
+  const tree = reader.runSync(reader.parse(markdown)) as MarkdownNode;
+  return markdownBlocks(tree.children ?? []);
+}
+
 /** A block kept as written reads as the read view reads its source. */
 function keptAsWritten(node: JSONContent): Outline[] {
   const source: unknown = node.attrs?.source;
-  return typeof source === "string" ? markdownBlocks((reader.parse(source) as MarkdownNode).children ?? []) : [];
+  return typeof source === "string" ? readTree(source) : [];
 }
 
 function editorBlocks(nodes: readonly JSONContent[]): Outline[] {
@@ -201,6 +207,5 @@ export function mayReadDifferently(markdown: string): boolean {
  * blocks, list numbers, task boxes, and text as the editor's `nodes`.
  */
 export function readsTheSame(markdown: string, nodes: readonly JSONContent[]): boolean {
-  const tree = reader.runSync(reader.parse(markdown)) as MarkdownNode;
-  return JSON.stringify(markdownBlocks(tree.children ?? [])) === JSON.stringify(editorBlocks(nodes));
+  return JSON.stringify(readTree(markdown)) === JSON.stringify(editorBlocks(nodes));
 }

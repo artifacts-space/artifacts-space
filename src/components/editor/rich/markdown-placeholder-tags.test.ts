@@ -1,7 +1,9 @@
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
 
+import { readsTheSame } from "./markdown-display-shape";
 import { emptySourceMap, parseMarkdown, serializeMarkdown } from "./markdown-roundtrip";
+import { RAW_MARKDOWN } from "./raw-markdown-node";
 
 /** Every text node's text in the document, joined. */
 function textOf(node: JSONContent): string {
@@ -77,5 +79,12 @@ describe("placeholder tags in lists the read view may read differently", () => {
     const loaded = parseMarkdown("1. one\n2.\n3. ask <name>\n");
     expect(loaded.rawBlocks).toBe(0);
     expect(textOf(loaded.doc)).toContain("ask <name>");
+  });
+});
+
+describe("placeholder tags in a block kept as written", () => {
+  it("should read a raw block's lone placeholder line as the read view does when the block is compared", () => {
+    const source = "- <b>bold</b>\n\n  <name>\n";
+    expect(readsTheSame(source, [{ type: RAW_MARKDOWN, attrs: { source } }])).toBe(true);
   });
 });

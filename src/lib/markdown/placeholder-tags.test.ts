@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { isPlaceholderTag, leadingPlaceholderTag } from "./placeholder-tags";
 
 describe("isPlaceholderTag", () => {
-  it.each(["<name>", "<your-token>", "<file id>", "<your api key>", "<Name>", "</name>", "<id >"])(
+  it.each(["<name>", "<your-token>", "<file id>", "<your api key>", "<Name>", "</name>", "<id >", "<text>", "<use>"])(
     "should read %s as a placeholder when its name is not an HTML element",
     (raw) => {
       expect(isPlaceholderTag(raw)).toBe(true);
