@@ -40,6 +40,14 @@ describe("findSkippedHtml", () => {
     expect(findSkippedHtml("Intro\n\n<!-- note --><div>x</div>\n")).toEqual([{ tag: "<div>", lines: [3] }]);
   });
 
+  it("should count a placeholder that follows a comment when the page skips them together", () => {
+    expect(findSkippedHtml("<!-- note --><name>\n")).toEqual([{ tag: "<name>", lines: [1] }]);
+  });
+
+  it("should name HTML that is not a tag as HTML when it is a declaration or an instruction", () => {
+    expect(findSkippedHtml("<!DOCTYPE html>\n\nText\n\n<?php echo 1; ?>\n")).toEqual([{ tag: "HTML", lines: [1, 5] }]);
+  });
+
   it("should not count a comment left open when nothing follows it", () => {
     expect(findSkippedHtml("<!-- never closed\nstill the comment\n")).toEqual([]);
   });

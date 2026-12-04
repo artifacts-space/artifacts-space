@@ -50,9 +50,10 @@ const leadingComments = /^(?:<!--[\s\S]*?(?:-->|$)\s*)+/u;
  * comment is still found.
  */
 function tagOf(value: string): string | null {
+  // Only a node that is one placeholder and nothing else reads as text; after a comment it is skipped with it.
+  if (isPlaceholderTag(value.trim())) return null;
   const trimmed = value.trim().replace(leadingComments, "");
   if (!trimmed) return null;
-  if (isPlaceholderTag(trimmed)) return null;
   const name = tagName.exec(trimmed)?.[1];
   return name ? `<${name.toLowerCase()}>` : "HTML";
 }
