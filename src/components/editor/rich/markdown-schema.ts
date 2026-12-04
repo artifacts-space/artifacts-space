@@ -10,6 +10,7 @@ import { fenceInfoOfLine, fenceLanguage } from "@/lib/markdown/fence-info";
 import { BlockColorComment, withColorableText } from "./block-color-nodes";
 import { isTableToken, withCellBreaks } from "./markdown-cell-breaks";
 import { MediaNode } from "./media-node";
+import { PlaceholderTagBlock, PlaceholderTagText } from "./placeholder-tag-tokens";
 import { RawMarkdown } from "./raw-markdown-node";
 import { TableShape } from "./table-shape";
 
@@ -310,5 +311,7 @@ export function markdownSchemaExtensions(views: SchemaViews = {}): AnyExtension[
     media ? MediaNode.extend({ addNodeView: () => media }) : MediaNode,
     rawMarkdown ? RawMarkdown.extend({ addNodeView: () => rawMarkdown }) : RawMarkdown,
     BlockColorComment,
+    PlaceholderTagText,
+    PlaceholderTagBlock,
   ];
 }

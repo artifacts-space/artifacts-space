@@ -5,14 +5,22 @@
  * editor kept its whole block, a table included, as written. Writers mean
  * the brackets as text, so every reader takes such a tag as text: the read
  * view (remark-placeholder-tags.ts), the editor's loader
- * (src/components/editor/rich/placeholder-tag-tokens.ts), and the link
- * preview text (src/lib/og/text-utils.ts).
+ * (src/components/editor/rich/placeholder-tag-tokens.ts), the editor's
+ * check of list shapes against the read view (markdown-display-shape.ts),
+ * and the link preview text (src/lib/og/text-utils.ts).
  *
  * A tag is a placeholder when its name is not an HTML element and it has no
  * attribute values: only bare words after the name, so `<file id>` is one
  * and `<widget size="2">` is not. A closing tag of such a name (`</name>`)
- * is text too. Real HTML (`<b>`, `<div class="x">`, `<details open>`)
- * stays HTML.
+ * is text too. Real HTML (`<b>`, `<div class="x">`, `<details open>`,
+ * `<name/>`) stays HTML.
+ *
+ * It is text anywhere inline text goes: paragraphs, headings, list items,
+ * quotes, and table cells. Alone on its line, with a blank line or the end
+ * after it, it is a paragraph of that text; with more lines right after it,
+ * CommonMark reads them all as one HTML block, which stays raw. Inside
+ * backticks it is code, as always. An untouched block saves byte for byte;
+ * an edited one writes the brackets as `&lt;name&gt;`, the same text.
  */
 
 /** Every HTML element name, current and obsolete, that a browser draws as an element, plus `svg` and `math`. */

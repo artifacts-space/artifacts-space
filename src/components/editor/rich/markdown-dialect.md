@@ -449,7 +449,9 @@ A top-level block the editor cannot show as formatted text, or that would
 not survive a round trip, loads as a `rawMarkdown` node holding its exact
 source. It shows as an editable source box and saves unchanged. Today that is
 raw HTML, footnotes, link reference definitions, images inside text, and any
-block whose fresh rendering would change its meaning. Footnotes count as
+block whose fresh rendering would change its meaning. A placeholder such as
+`<name>` or `<file id>` is not HTML: every surface reads it as text (rules
+and surfaces in `src/lib/markdown/placeholder-tags.ts`). Footnotes count as
 the read view finds them (`markdown-footnotes.ts`): a definition `[^id]:` at
 the start of a line, or a reference `[^id]` to a defined label, outside
 code. `[^a-z]` in a code block or inline code is code.

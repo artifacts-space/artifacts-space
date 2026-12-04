@@ -170,7 +170,7 @@ export const contentDocs = {
         spec: single("Markdown", { content: "## Notes\n\n- [x] Freeze main\n- [ ] Tag the release\n\n| Owner | Task |\n|---|---|\n| Ada | Tag |\n| Sam | Announce |\n\nSee [the runbook](https://example.com/runbook) and run `pnpm release`." }),
       },
     ],
-    rules: ["Raw HTML is not rendered. Images show as their alt text. Links allow http, https, and mailto only."],
+    rules: ["Raw HTML is not rendered, but a placeholder such as <name> shows as text. Images show as their alt text. Links allow http, https, and mailto only."],
   },
   Code: {
     examples: [{ title: "With a title and language", spec: single("Code", { code: "export function add(a: number, b: number) {\n  return a + b;\n}", language: "ts", title: "math.ts" }) }],

@@ -3,6 +3,8 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
+import { remarkPlaceholderTags } from "@/lib/markdown/remark-placeholder-tags";
+
 import { RAW_MARKDOWN } from "./raw-markdown-node";
 
 /*
@@ -41,7 +43,8 @@ interface Outline {
   rows?: string[][];
 }
 
-const reader = unified().use(remarkParse).use(remarkGfm);
+/** The read view's reading, with placeholders such as `<name>` as text, as it shows them (markdown-syntax.ts). */
+const reader = unified().use(remarkParse).use(remarkGfm).use(remarkPlaceholderTags);
 
 function squash(text: string): string {
   return text.replace(/\s+/g, " ").trim();
@@ -198,6 +201,6 @@ export function mayReadDifferently(markdown: string): boolean {
  * blocks, list numbers, task boxes, and text as the editor's `nodes`.
  */
 export function readsTheSame(markdown: string, nodes: readonly JSONContent[]): boolean {
-  const tree = reader.parse(markdown) as MarkdownNode;
+  const tree = reader.runSync(reader.parse(markdown)) as MarkdownNode;
   return JSON.stringify(markdownBlocks(tree.children ?? [])) === JSON.stringify(editorBlocks(nodes));
 }
