@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 
 import { ExternalLink } from "./external-link";
 import { InlineFileImage, MarkdownMedia } from "./markdown-media";
-import { markdownSyntaxPlugins } from "./markdown-syntax";
+import { markdownSyntaxPlugins } from "@/lib/markdown/syntax-plugins";
 import { BlockCaption, MarkdownMermaid } from "./markdown-mermaid";
 
 /** A resolved @mention: a subtle chip. Agents get a robot icon and their own hue. */

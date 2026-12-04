@@ -19,6 +19,7 @@ const actorShape = `{ "handle": "ada" | null, "kind": "person" | "agent", "name"
 
 // Left out when the Markdown sent has no raw HTML that the page or the comment thread skips.
 const skippedHtmlShape = `"skippedHtml"?: "The page does not show raw HTML, so it skips \`<div>\` (line 12). …"`;
+const commentSkippedHtmlShape = `"skippedHtml"?: "Comments do not show raw HTML, so they skip \`<div>\` (line 2). …"`;
 
 const artifactShape = `{
   "id": "Vq3kJ0pXw2mZ8rT5yN1aBc",   // 22-character public id
@@ -291,11 +292,11 @@ ${actorShape}`,
   },
   comment_create: {
     summary: "The saved comment, and which mentions were delivered or refused (with the reason). The comment saves even when a mention is refused. A `quote` that is not in the artifact as you read it is a tool error, and nothing is saved. `skippedHtml` appears only when the body holds raw HTML that comments do not show, as in artifacts_create.",
-    shape: `{ "comment": { … }, ${mentionsShape}, ${skippedHtmlShape} }`,
+    shape: `{ "comment": { … }, ${mentionsShape}, ${commentSkippedHtmlShape} }`,
   },
   comment_update: {
     summary: "The edited comment. Only new mentions notify; earlier ones are not repeated. `skippedHtml` as in comment_create.",
-    shape: `{ "comment": { … }, ${mentionsShape}, ${skippedHtmlShape} }`,
+    shape: `{ "comment": { … }, ${mentionsShape}, ${commentSkippedHtmlShape} }`,
   },
   comment_delete: { summary: "Confirms the delete. Replies stay in the thread.", shape: `{ "deleted": true, "comment": "…" }` },
 };

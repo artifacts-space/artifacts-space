@@ -1,7 +1,7 @@
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
-import { markdownSyntaxPlugins } from "@/components/artifact-view/markdown-syntax";
+import { markdownSyntaxPlugins } from "./syntax-plugins";
 
 import { isPlaceholderTag } from "./placeholder-tags";
 
@@ -40,10 +40,18 @@ const tagName = /^<\/?([A-Za-z][A-Za-z0-9-]*)/u;
 
 const reader = unified().use(remarkParse).use(markdownSyntaxPlugins);
 
-/** The tag an HTML node starts with, as `<name>`; null for a comment, which is meant to stay hidden. */
+/** Comments at the start of an HTML node; one left open runs to the end of the node. */
+const leadingComments = /^(?:<!--[\s\S]*?(?:-->|$)\s*)+/u;
+
+/**
+ * The tag an HTML node starts with after any comments, as `<name>`; null
+ * when it holds only comments, which are meant to stay hidden. CommonMark
+ * makes `<!-- note --><div>x</div>` one HTML block, so a tag after a
+ * comment is still found.
+ */
 function tagOf(value: string): string | null {
-  const trimmed = value.trim();
-  if (trimmed.startsWith("<!--")) return null;
+  const trimmed = value.trim().replace(leadingComments, "");
+  if (!trimmed) return null;
   if (isPlaceholderTag(trimmed)) return null;
   const name = tagName.exec(trimmed)?.[1];
   return name ? `<${name.toLowerCase()}>` : "HTML";
@@ -99,8 +107,8 @@ function exampleTag(found: readonly SkippedHtml[]): string {
 export type MarkdownSurface = "artifact" | "comment";
 
 const skippedBy: Readonly<Record<MarkdownSurface, string>> = {
-  artifact: "The page does not show raw HTML",
-  comment: "Comments do not show raw HTML",
+  artifact: "The page does not show raw HTML, so it skips",
+  comment: "Comments do not show raw HTML, so they skip",
 };
 
 /**
@@ -117,7 +125,7 @@ export function skippedHtmlNote(found: readonly SkippedHtml[], surface: Markdown
   const lineBreak = found.some((item) => item.tag === "<br>") ? " For a line break outside a table, end the line with a backslash." : "";
   const editor = surface === "artifact" ? ["In the editor, each block that holds one, a whole table included, stays as Markdown source instead of formatted text."] : [];
   return [
-    `${skippedBy[surface]}, so it skips ${listText(named)}.`,
+    `${skippedBy[surface]} ${listText(named)}.`,
     ...editor,
     `Write Markdown instead, or to show the brackets as text, write \`\\${example}\` or put it in backticks.${lineBreak}`,
   ].join(" ");

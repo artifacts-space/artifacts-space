@@ -332,7 +332,7 @@ code blocks included. Comments use the round trip's comment flavor
 written as typed (`Q&A`, `snake_case`, `2 * 3`) and escaped only where it
 would otherwise render differently. Every new or edited block is judged by
 how the thread renders it (`thread-reading.ts`: MarkdownView's renderer and
-syntax plugins, `markdown-syntax.ts`; compared in `comment-shape.ts`), and
+syntax plugins, `src/lib/markdown/syntax-plugins.ts`; compared in `comment-shape.ts`), and
 written with every mark escaped when the light form reads differently; a
 loaded block the box would show differently from the thread stays as
 written. `comment-markdown-fuzz.test.tsx` checks awkward typed text against

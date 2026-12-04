@@ -36,6 +36,14 @@ describe("findSkippedHtml", () => {
     expect(findSkippedHtml("<!-- a note for later -->\n\nText <!-- inline -->\n")).toEqual([]);
   });
 
+  it("should count a tag that follows a comment when both are in one HTML block", () => {
+    expect(findSkippedHtml("Intro\n\n<!-- note --><div>x</div>\n")).toEqual([{ tag: "<div>", lines: [3] }]);
+  });
+
+  it("should not count a comment left open when nothing follows it", () => {
+    expect(findSkippedHtml("<!-- never closed\nstill the comment\n")).toEqual([]);
+  });
+
   it("should not count a placeholder tag when its name is not an HTML element", () => {
     expect(findSkippedHtml('| a | b |\n|---|---|\n| x | post as "claude via <name>" |\n\nUse <file id> here.\n')).toEqual([]);
   });
