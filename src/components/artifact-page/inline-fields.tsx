@@ -17,10 +17,21 @@ import { lockedBodyCopy, type BodyReadCopy } from "./page-lock-rules";
 const titleClass = "text-balance text-4xl font-medium leading-[1.08] tracking-[-0.03em] sm:text-5xl";
 const summaryClass = "text-md leading-7 text-muted-foreground";
 
+/**
+ * A line of the heading on a locked page. Locked again (Back): what its
+ * field showed when the page was put away, so the heading does not go
+ * back to an older title or summary above a body that kept the draft. An
+ * empty one, and a page that has not unlocked yet, shows the server's.
+ */
+function lockedLine(shown: string | undefined, server: React.ReactNode): React.ReactNode {
+  return shown === undefined || shown === "" ? server : shown;
+}
+
 /** The page title: a heading for readers, the same heading as a field for editors. */
 export function InlineTitle({ children }: { children: React.ReactNode }) {
   const edit = usePageEdit();
-  if (!edit) return <h1 className={titleClass}>{children}</h1>;
+  const shown = usePageShownAtLock();
+  if (!edit) return <h1 className={titleClass}>{lockedLine(shown?.title, children)}</h1>;
   return (
     <h1 className={titleClass}>
       <LineField value={edit.draft.title} onValueChange={(title) => { edit.update("title", title); }} aria-label="Title" placeholder="Untitled artifact" />
@@ -34,6 +45,9 @@ export function InlineTitle({ children }: { children: React.ReactNode }) {
  */
 export function InlineSummary({ children }: { children: React.ReactNode }) {
   const edit = usePageEdit();
+  const shown = usePageShownAtLock();
+  // Locked again with a summary in the draft: that summary, as the read view sets one.
+  if (!edit && shown?.summary) return <p className={`mt-4 ${summaryClass}`}>{shown.summary}</p>;
   if (!edit) return children;
   return (
     <LineField
@@ -98,7 +112,7 @@ function unlockedBody({ artifact, draft, revision, sourceOpen, update, showSourc
 export function InlineBody({ canComment = false, read, children }: { canComment?: boolean; read?: BodyReadCopy | null | undefined; children?: React.ReactNode }) {
   const edit = usePageEdit();
   const locked: LockedState = usePageEditFailed() ? "failed" : "loading";
-  const waiting = lockedBodyCopy(read, usePageShownAtLock());
+  const waiting = lockedBodyCopy(read, usePageShownAtLock()?.body ?? null);
   const body = edit ? unlockedBody(edit, read) : waiting && lockedBody(waiting, locked);
   if (!body) return children;
   return (

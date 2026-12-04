@@ -10,6 +10,7 @@ import { PAGE_ANSWER_MS, pageFramePath, pageLabelFor, pageMessages, pageOrigin, 
 import { cn } from "@/lib/utils";
 
 import { keepPagesThroughMoves } from "./page-frame-moves";
+import { listenToFrame, stopListeningToFrame } from "./page-frame-ready";
 import { usePassRenewal, type PagePass } from "./page-renewal";
 
 /**
@@ -186,8 +187,6 @@ interface Handshake {
   onReady: () => void;
   /** The frame document loaded at another page of the site, which it loads itself: it waits for the newest files address. */
   onOpened: () => void;
-  /** The frame loaded something while its page of this site was put away, when nothing here listened: this load is over. */
-  onLoadedAway: () => void;
   /** Escape was pressed in the page and the page did not use it. */
   onEscape: (() => void) | undefined;
 }
@@ -225,22 +224,27 @@ interface OpenQuestion {
  *
  * The router keeps a page of this site that the reader left, hidden, for
  * Back: its effects stop, so nothing here listens, and its frame stays in
- * the document. A frame that loads then (a browser without `moveBefore`
- * loads it again when React moves the hidden page, page-frame-moves.ts;
- * a page can also reload itself) gets no page and no question: its
- * "ready" went unheard, and a question asked now could only time out and
- * close a page that did nothing wrong. So that load is only noted, and
- * when the page of this site is shown again the frame starts the page
- * anew (`onLoadedAway`), where the reader would otherwise find it blank
- * or closed.
+ * the document, where it can still load. What happens then is made up
+ * when the page of this site is shown again (the effect with `hereRef`):
+ * - A frame document that said "ready" to nobody (a browser without
+ *   `moveBefore` loads the frame again when React moves the hidden page,
+ *   page-frame-moves.ts; a page can also reload itself) gets its page
+ *   now, as it would have then. The reader once came back to a blank
+ *   frame. The note of it is kept by page-frame-ready.ts.
+ * - A question asked while nothing listens could only time out, and close
+ *   a page that did nothing wrong, so none is asked then. One is owed
+ *   instead, for a load in that time (a `load` is also a slow image
+ *   arriving, which is no new document) and for a question that was open
+ *   when the page was put away, and is asked on return: a page that left
+ *   its frame meanwhile is still closed.
  */
-function usePageHandshake({ frameRef, origin, html, onLeft, onReady, onOpened, onLoadedAway, onEscape }: Handshake) {
+function usePageHandshake({ frameRef, origin, html, onLeft, onReady, onOpened, onEscape }: Handshake) {
   const [shown, setShown] = useState(false);
   const questionRef = useRef<OpenQuestion | null>(null);
   /** This page of the site is on screen, so the listener below is on. */
   const hereRef = useRef(false);
-  /** The frame loaded something while this page of the site was put away. */
-  const loadedAwayRef = useRef(false);
+  /** The site owes the frame a question: the frame loaded something, or a question was open, while this page of the site was put away. */
+  const owedRef = useRef(false);
 
   const ask = useCallback(() => {
     // One question at a time: a second load keeps the first question's deadline, with a new id to answer.
@@ -283,18 +287,30 @@ function usePageHandshake({ frameRef, origin, html, onLeft, onReady, onOpened, o
     return () => { window.removeEventListener("message", onMessage); };
   }, [frameRef, origin, send, ask, settle, onReady, onOpened, onEscape]);
   useEffect(() => settle, [settle]);
+  // After the listener above, so an answer to what is sent here is heard; its cleanup runs before `settle` drops an open question.
   useLayoutEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return undefined;
     hereRef.current = true;
-    if (loadedAwayRef.current) {
-      loadedAwayRef.current = false;
-      onLoadedAway();
+    const unheard = listenToFrame(frame);
+    const owed = owedRef.current;
+    owedRef.current = false;
+    // The frame document waits for the page: it said so unheard, or it loaded for the first time while nothing listened.
+    if (unheard || (owed && !sentRef.current)) {
+      onReady();
+      send();
     }
-    return () => { hereRef.current = false; };
-  }, [onLoadedAway]);
+    if (unheard || owed) ask();
+    return () => {
+      hereRef.current = false;
+      owedRef.current = questionRef.current !== null;
+      stopListeningToFrame(frame);
+    };
+  }, [frameRef, onReady, send, ask]);
 
   const onLoad = useCallback(() => {
     if (!hereRef.current) {
-      loadedAwayRef.current = true;
+      owedRef.current = true;
       return;
     }
     if (!sentRef.current) send();
@@ -312,8 +328,6 @@ interface PageWindowProps {
   html: string;
   title: string;
   onLeft: () => void;
-  /** The frame loaded while its page of this site was put away (usePageHandshake): the page starts anew in another load. */
-  onLoadedAway: () => void;
   onEscape: (() => void) | undefined;
 }
 
@@ -327,7 +341,7 @@ interface PageWindowProps {
  * of the frame in the document keeps the page too, where the browser can
  * (keepPagesThroughMoves).
  */
-function PageWindow({ origin, path, pass, html, title, onLeft, onLoadedAway, onEscape }: PageWindowProps) {
+function PageWindow({ origin, path, pass, html, title, onLeft, onEscape }: PageWindowProps) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   useLayoutEffect(keepPagesThroughMoves, []);
   const resend = usePassRenewal({ frameRef, origin, pass });
@@ -338,7 +352,7 @@ function PageWindow({ origin, path, pass, html, title, onLeft, onLoadedAway, onE
     if (resend() || !hasFiles) return;
     frameRef.current?.contentWindow?.postMessage({ type: pageMessages.renew, path }, origin);
   }, [resend, hasFiles, path, origin]);
-  const { shown, onLoad } = usePageHandshake({ frameRef, origin, html, onLeft, onReady, onOpened, onLoadedAway, onEscape });
+  const { shown, onLoad } = usePageHandshake({ frameRef, origin, html, onLeft, onReady, onOpened, onEscape });
   return (
     <iframe
       ref={frameRef}
@@ -436,6 +450,5 @@ interface PlacedPageProps {
 /** One load of the page where it runs, or, once it left its frame, the note that it was closed. */
 function PlacedPage({ place, left, html, title, onLeft, onShowAgain, onEscape }: PlacedPageProps) {
   if (left) return <PageLeft onShowAgain={onShowAgain} />;
-  // A frame that loaded while its page of the site was put away starts over as "Show the page again" does: in a new load.
-  return <PageWindow origin={place.origin} path={place.path} pass={place.pass} html={html} title={title} onLeft={onLeft} onLoadedAway={onShowAgain} onEscape={onEscape} />;
+  return <PageWindow origin={place.origin} path={place.path} pass={place.pass} html={html} title={title} onLeft={onLeft} onEscape={onEscape} />;
 }

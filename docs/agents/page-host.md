@@ -154,7 +154,11 @@ on a second domain (`src/lib/page-host/rules.ts`).
     copy's files (`lockedBodyCopy`, `PageShownAtLockContext`), never the
     copy the server read, which can be older than the draft. Nothing in it
     changes until the editable copy arrives, and a web page loads again
-    only when that copy differs (someone else saved meanwhile).
+    only when that copy differs from the draft (someone else saved
+    meanwhile, or a save of this page's own was still on its way when the
+    copy was read). The title
+    and the summary show the draft's too, for every format, so the heading
+    never goes back to an older one above a body that kept the draft.
   - The page files key (`pageFilesKeyOf`) does not depend on the order the
     files are listed in: the read view and the editable copy list them in
     two queries, and files attached in one call share their times.
@@ -177,30 +181,61 @@ on a second domain (`src/lib/page-host/rules.ts`).
   reader came back to a blank frame, and then to "This page stopped
   answering" once the site's question timed out. The owner's artifact page
   did that after Back, Forward, Back (2026-12-04). Two parts hold it:
-  - `keepPagesThroughMoves` (`page-frame-moves.ts`), called when the first
-    page frame is drawn, makes `insertBefore` and `appendChild` move with
-    `moveBefore` when what they move is already in the document, stays in
-    the same document, and holds a page frame. `moveBefore` moves without
+  - `keepPagesThroughMoves` (`page-frame-moves.ts`), called when a page
+    frame is first on screen (a layout effect of `PageWindow`), makes
+    `insertBefore` and `appendChild` move with `moveBefore` when what
+    they move is already in the document, stays in the same document, and
+    holds a page frame (told by the frames in the document, so the check
+    costs nothing on a page without one). `moveBefore` moves without
     taking out, so the frame keeps its page and what the reader did in
     it. Every other call is untouched. It replaces two methods of
     `Node.prototype`, because the move is React's and nothing else can
     reach it; drop it when React moves with `moveBefore` itself.
+    - Only under a parent that is an element. The router's pages sit
+      under one today. A move to the document itself or to a shadow root
+      goes to the browser's own call and loads the frame again, which the
+      second part below then recovers from. If the pages ever hang under
+      another kind of parent, widen the check there, with a test.
+    - The two methods are replaced for the whole page, so any code that
+      moves a part of the document holding a page frame now moves it
+      without taking it out: a custom element in that part gets
+      `connectedMoveCallback` in place of `disconnectedCallback` and
+      `connectedCallback`, and focus, animations, and other frames in it
+      stay as they are. A MutationObserver still sees the removal and
+      the addition.
   - A browser without `moveBefore` still loads the moved frame again.
-    While a page of the site is put away its effects are off, so
-    `usePageHandshake` only notes a load that happens then, and asks
-    nothing (a question then could only time out). When the page of the
-    site is shown again, the frame starts the page anew in a new load
-    (`onLoadedAway`), as "Show the page again" does. What the reader did
-    in the page is lost there; the page is not.
+    While a page of the site is put away its effects are off, so nothing
+    hears the frame. `usePageHandshake` makes that up when the page of
+    the site is shown again:
+    - A frame document's "ready" that nobody heard is noted by one
+      listener for the whole document, which no effect turns off
+      (`page-frame-ready.ts`), and answered on return: the frame document
+      gets the page then. What the reader did in the page is lost there;
+      the page is not. Only "ready" counts as a new document: a frame
+      also fires `load` when a slow image of the page arrives.
+    - No question is asked while nothing listens: it could only time out
+      and close a page that did nothing wrong. A question is owed
+      instead, for any load in that time and for one that was open when
+      the page was put away, and asked on return. So a page that sent its
+      frame to another address meanwhile is still closed, and so is a
+      frame whose files address had ended when it loaded again ("Show
+      the page again" then starts it with a new one).
 
   Never move a part of the document that holds a page frame by taking it
   out and putting it back (a portal target that changes, a list that
   re-parents its items): use `moveBefore`, or keep it where it is.
-  Tests: `e2e/html-artifact.spec.ts` (Back, Forward, Back keeps the frame
-  and its count with one load of the frame document; with `moveBefore`
-  taken away, the page runs again and is not closed) and
-  `e2e/artifact-back-db.spec.ts` on the real artifact page and the
-  workspace pane.
+  Tests: `e2e/html-artifact.spec.ts` (Back, Forward, Back keeps the
+  page's count with no further load of the frame document; the two
+  replaced methods do, return, and throw what the browser's do; with
+  `moveBefore` taken away, the page runs again from its start; a slow
+  image that arrives while the page of the site is hidden neither starts
+  the page anew nor closes it; a page that left its frame meanwhile is
+  closed on return) and `e2e/artifact-back-db.spec.ts` on the real
+  artifact page and the workspace pane. The browser tests run on `next
+  dev`, where React runs each effect twice when a kept page is shown
+  again; that second run can hide a question left open by mistake, so a
+  test of what happens while a page is hidden stays away longer than
+  `PAGE_ANSWER_MS`.
 - `PAGE_HOST` unset (and not `next dev`): no page runs, and `PageFrame`
   draws nothing (`usePagesCanRun`). Tests: `rules.test.ts`,
   `frame-document.test.ts`, `frame-document-pages.test.ts`,

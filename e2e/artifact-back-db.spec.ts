@@ -119,10 +119,13 @@ test("should keep an editor's web page running when they leave it and come back 
   await page.waitForURL(here);
   await expect(editSource).toBeEnabled();
   expect(await page.locator(frameOnScreen).evaluate((now, was) => now === was, frame), "Back, Forward, Back: the frame is still the frame").toBe(true);
+  // The count is the proof: React moves the same frame element, and a frame that loaded again starts from 0.
   await expect(count, "the page kept its count").toHaveText("2");
   await expect(page.locator("[data-slot=page-frame-left]:visible"), "and was not closed").toHaveCount(0);
 });
 
+// A guard on the real page, where the server's copy usually caught up by the time the reader is back. The test that
+// fails without the rule (a locked page draws what it showed) is on the fixture, whose read copy never catches up.
 test("should keep a web page as its editor changed it, still running, when they come back to it with Back", async ({ page }, testInfo) => {
   await page.goto("/api/dev/sign-in");
   await page.waitForURL(/\/app/);

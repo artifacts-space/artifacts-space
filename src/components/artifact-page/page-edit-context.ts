@@ -50,15 +50,24 @@ export function usePageEditFailed(): boolean {
 }
 
 /**
- * What the body showed when the page was locked again (Back to a page the
- * browser kept, EditSurface): the draft as it was, with the saved copy's
- * files. Null before the page first unlocks, and while it is unlocked. The
- * locked body draws this, so nothing in it changes until the editable copy
- * arrives (lockedBodyCopy in page-lock-rules.ts).
+ * What the page showed when it was locked again (Back to a page the
+ * browser kept, EditSurface): the draft as it was. The locked heading and
+ * body draw this, never the copy the server read, which can be older than
+ * the draft, so nothing changes until the editable copy arrives.
  */
-export const PageShownAtLockContext = createContext<BodyReadCopy | null>(null);
+export interface PageShownAtLock {
+  /** The draft's title, as the heading's field showed it. */
+  title: string;
+  /** The draft's summary, as the field under the title showed it. */
+  summary: string;
+  /** The draft's content, with the saved copy's files (lockedBodyCopy in page-lock-rules.ts). */
+  body: BodyReadCopy;
+}
 
-/** What the body showed when the page was locked again, or null when it was not. */
-export function usePageShownAtLock(): BodyReadCopy | null {
+/** Null before the page first unlocks, and while it is unlocked. */
+export const PageShownAtLockContext = createContext<PageShownAtLock | null>(null);
+
+/** What the page showed when it was locked again, or null when it was not. */
+export function usePageShownAtLock(): PageShownAtLock | null {
   return useContext(PageShownAtLockContext);
 }

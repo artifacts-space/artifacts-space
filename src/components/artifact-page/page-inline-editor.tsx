@@ -11,9 +11,9 @@ import { askToAttach } from "@/components/files/attach-bridge";
 import type { ArtifactDto } from "@/lib/artifact-types";
 import { attachesBeside, attachLabel } from "@/lib/files/loose-rules";
 
-import { PageEditContext, PageEditFailedContext, PageShownAtLockContext, type PageEdit } from "./page-edit-context";
+import { PageEditContext, PageEditFailedContext, PageShownAtLockContext, type PageEdit, type PageShownAtLock } from "./page-edit-context";
 import { useOwnSaves, usePublishPageEditorChrome, type PageEditorChrome } from "./page-editor-chrome";
-import { savedCopyAfterSave, type BodyReadCopy } from "./page-lock-rules";
+import { savedCopyAfterSave } from "./page-lock-rules";
 import { ownSaveBase } from "./restore-base-rules";
 import { saveIndicatorFor } from "./save-indicator-rules";
 import { usePageFullWidth } from "./use-page-full-width";
@@ -62,13 +62,14 @@ export function usePageEditor(initial: ArtifactDto | null, onSaved: (artifact: A
 
   /**
    * Back to the read view until `start` is called again: for a page that was away and must load its editable copy
-   * anew. The draft and the saved copy stay, so the body keeps showing what it showed (`shownAtLock`); a save's
-   * answer that arrives now is kept too, and unlocks nothing.
+   * anew. The draft and the saved copy stay, so the heading and body keep showing what they showed (`shownAtLock`);
+   * a save's answer that arrives now is kept too, and unlocks nothing.
    */
   const lock = useCallback(() => { setRelocked(true); }, []);
-  const shownAtLock = useMemo<BodyReadCopy | null>(() => {
+  const shownAtLock = useMemo<PageShownAtLock | null>(() => {
     if (!relocked || !saved) return null;
-    return { kind: draft.kind, content: draft.content, language: draft.language, title: draft.title, files: saved.files, pageKey: saved.publicId };
+    const body = { kind: draft.kind, content: draft.content, language: draft.language, title: draft.title, files: saved.files, pageKey: saved.publicId };
+    return { title: draft.title, summary: draft.summary, body };
   }, [relocked, saved, draft]);
 
   const restored = useCallback((next: ArtifactDto) => {

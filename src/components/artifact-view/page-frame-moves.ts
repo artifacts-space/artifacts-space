@@ -13,15 +13,22 @@
  * `moveBefore` moves a part of the document without taking it out, so a
  * frame inside keeps its page. React does not use it yet, so this makes
  * the two calls React moves with use it, for one case only: a part that
- * is in the document already (a move, never a first insert), is going to a
- * parent of the same document, and holds a running page's frame. Every
- * other call, and every browser without `moveBefore`, is untouched; there
- * a moved frame still loads again, and PageWindow starts the page anew when
- * its page of the site is shown again (usePageHandshake in page-frame.tsx).
+ * is in the document already (a move, never a first insert), is going to
+ * an element of the same document, and holds a running page's frame.
+ * Every other call, and every browser without `moveBefore`, is untouched;
+ * there a moved frame still loads again, and PageWindow starts the page
+ * anew when its page of the site is shown again (usePageHandshake in
+ * page-frame.tsx). That covers a move to a parent that is not an element
+ * too (the document itself, a shadow root): this site has neither above
+ * a page frame, so they are left to the browser's own call.
+ *
+ * What such a move changes for everything else in the moved part: it is
+ * never out of the document, so a custom element in it gets
+ * `connectedMoveCallback` where it got `disconnectedCallback` and
+ * `connectedCallback`, focus and running animations stay, and other
+ * frames in it keep their documents as well. A MutationObserver still
+ * sees the node removed and added.
  */
-
-/** A running page's frame (PageWindow in page-frame.tsx draws it). */
-const pageFrameSelector = "iframe[data-slot=page-frame]";
 
 /** Set on Node.prototype once the two calls are replaced, so a module loaded twice (a dev reload) replaces them once. */
 const installedMark = Symbol.for("artifacts.space/pages-kept-through-moves");
@@ -32,11 +39,23 @@ interface PlainInserts {
   appendChild: (this: Node, node: Node) => Node;
 }
 
-/** Whether putting `node` under `parent` only moves a part of the document that holds a running page. */
-function movesRunningPage(parent: Node, node: Node): node is Element {
+/** Every frame in the document, kept up to date by the browser: none on most pages, so most moves are told apart in one step. */
+let frames: HTMLCollectionOf<HTMLIFrameElement> | null = null;
+
+/** Whether a part of this document holds a running page's frame (PageWindow in page-frame.tsx draws it). Costs the frames in the document, never the size of the part. */
+function holdsRunningPage(part: Element): boolean {
+  frames ??= document.getElementsByTagName("iframe");
+  for (const frame of frames) {
+    if (frame.dataset.slot === "page-frame" && part.contains(frame)) return true;
+  }
+  return false;
+}
+
+/** Whether putting `node` under `parent` only moves, within this document, a part of it that holds a running page. */
+function movesRunningPage(parent: Element, node: Node): boolean {
   if (!(node instanceof Element) || !node.isConnected || !parent.isConnected) return false;
-  if (node.ownerDocument !== parent.ownerDocument) return false;
-  return node.matches(pageFrameSelector) || node.querySelector(pageFrameSelector) !== null;
+  if (node.ownerDocument !== document || parent.ownerDocument !== document) return false;
+  return holdsRunningPage(node);
 }
 
 /** Moves `node` to before `before` under `parent` without taking it out of the document, when that is a move of a running page. False when it is not, or the browser refused: the caller then inserts as it always did. */
@@ -53,9 +72,10 @@ function movedInPlace(parent: Node, node: Node, before: Node | null): boolean {
 
 /**
  * Makes a move of a running page in the document keep the page (see the
- * top of this file). Once per document, and for good: called when the
- * first page frame is drawn, so a page without one changes nothing. Does
- * nothing in a browser without `moveBefore`.
+ * top of this file). Once per document, and for good: called when a page
+ * frame is first on screen (PageWindow's layout effect), so a page of the
+ * site without one changes nothing. Does nothing in a browser without
+ * `moveBefore`.
  */
 export function keepPagesThroughMoves(): void {
   if (typeof Element === "undefined" || !("moveBefore" in Element.prototype) || installedMark in Node.prototype) return;
