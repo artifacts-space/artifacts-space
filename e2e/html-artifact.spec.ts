@@ -43,6 +43,8 @@ test("should keep the running page, in its place, when editing unlocks", async (
   await page.goto("/dev/editor?kind=html&unlock=late");
   const editSource = page.getByRole("button", { name: "Edit source" });
   await expect(editSource, "Edit source holds its place from the first draw, and waits").toBeDisabled();
+  await expect(editSource, "and says why it waits").toHaveAccessibleDescription("Editing is loading.");
+  await expectNoAxeViolations(page.locator("[data-slot=source-switch]"));
   const shown = await runningPage(page);
   await shown.getByRole("button", { name: "Add one" }).click();
   await shown.getByRole("button", { name: "Add one" }).click();
@@ -55,9 +57,43 @@ test("should keep the running page, in its place, when editing unlocks", async (
   expect(await page.locator(frameSelector).evaluate((now, was) => now === was, frame), "the frame drawn first is still the frame").toBe(true);
   await expect(shown.locator("#count"), "the page did not load again: it kept its count").toHaveText("2");
   expect(await page.locator("[data-slot=html-page]").boundingBox(), "the page's box did not move").toEqual(before);
+  await expect(editSource, "nothing to wait for any more").toHaveAccessibleDescription("");
   // Unlocked, the source opens as ever.
   await editSource.click();
   await expect(source(page)).toHaveValue(/^<!doctype html>/);
+});
+
+test("should take Edit source away, and leave the page where it is, when the editable copy cannot load", async ({ page }) => {
+  await page.goto("/dev/editor?kind=html&unlock=late");
+  const editSource = page.getByRole("button", { name: "Edit source" });
+  await expect(editSource).toBeDisabled();
+  const shown = await runningPage(page);
+  await shown.getByRole("button", { name: "Add one" }).click();
+  const frame = await page.locator(frameSelector).elementHandle();
+  const before = await page.locator("[data-slot=html-page]").boundingBox();
+
+  await page.getByRole("button", { name: "Fail the editable copy" }).click();
+  // A button that will never work is no button: it is hidden from everyone, and only its room stays.
+  await expect(editSource).toHaveCount(0);
+  await expectNoAxeViolations(page.locator("[data-slot=source-switch]"));
+  expect(await page.locator(frameSelector).evaluate((now, was) => now === was, frame), "the frame is still the frame").toBe(true);
+  await expect(shown.locator("#count")).toHaveText("1");
+  expect(await page.locator("[data-slot=html-page]").boundingBox(), "the page's box did not move").toEqual(before);
+});
+
+test("should hold the row of Edit source above JSON from the first draw, so the JSON does not move when editing unlocks", async ({ page }) => {
+  // JSON keeps the server's view while it waits (the server colors it); only the row above it is held.
+  await page.goto("/dev/editor?kind=json&unlock=late");
+  const editSource = page.getByRole("button", { name: "Edit source" });
+  await expect(editSource).toBeDisabled();
+  const json = page.locator("[data-artifact-kind=json]");
+  const before = await json.boundingBox();
+  const corner = await editSource.boundingBox();
+
+  await page.getByRole("button", { name: "Load the editable copy" }).click();
+  await expect(editSource).toBeEnabled();
+  expect(await json.boundingBox(), "the JSON did not move").toEqual(before);
+  expect(await editSource.boundingBox(), "nor did Edit source").toEqual(corner);
 });
 
 test("should give the page the whole width of the window, and most of its height", async ({ page, isMobile }) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 
 import { IconCode, IconCodeOff } from "@tabler/icons-react";
 
@@ -96,13 +96,19 @@ function SourceFrame({ place, above, children }: { place: Placement; above?: Rea
 /** Set by a press of Edit source or Hide source, so what takes the pressed button's place takes the focus too. */
 type FocusHandoff = RefObject<boolean>;
 
+/** The artifact page before editing unlocks: its editable copy is on its way ("loading"), or could not load ("failed"). */
+export type LockedState = "loading" | "failed";
+
 interface SourceSwitchProps {
   /** The source is showing, so the button hides it. */
   open: boolean;
   handoff: FocusHandoff;
   onPress: () => void;
-  /** The page's editable copy has not loaded: the button holds its place and waits. */
-  waiting?: boolean;
+  /**
+   * The page's editable copy has not loaded. "loading": the button holds its place and waits, and says so to a
+   * screen reader. "failed": nothing will unlock it, so only its room stays, and nothing moves.
+   */
+  waiting?: LockedState | undefined;
   className?: string;
 }
 
@@ -111,18 +117,22 @@ interface SourceSwitchProps {
  * in one place. The pressed button leaves the page with its view, so the one
  * that arrives takes the focus, and a keyboard press can go straight back.
  */
-function SourceSwitch({ open, handoff: handoffRef, onPress, waiting = false, className }: SourceSwitchProps) {
+function SourceSwitch({ open, handoff: handoffRef, onPress, waiting, className }: SourceSwitchProps) {
   const button = useRef<HTMLButtonElement>(null);
+  const noteId = useId();
+  const loading = waiting === "loading";
   useEffect(() => {
     if (!handoffRef.current) return;
     handoffRef.current = false;
     button.current?.focus({ preventScroll: true });
   }, [handoffRef]);
   return (
-    <div className={cn("flex justify-end", className)} data-comment-skip="">
-      <Button ref={button} variant="ghost" size="sm" disabled={waiting} onClick={() => { handoffRef.current = true; onPress(); }} className="text-muted-foreground">
+    <div className={cn("flex justify-end", className)} data-slot="source-switch" data-comment-skip="">
+      {/* Hidden, not removed, once the copy failed to load: the row keeps its height, and a hidden button is no button to anyone. */}
+      <Button ref={button} variant="ghost" size="sm" disabled={waiting !== undefined} aria-describedby={loading ? noteId : undefined} onClick={() => { handoffRef.current = true; onPress(); }} className={cn("text-muted-foreground", waiting === "failed" && "invisible")}>
         {open ? <IconCodeOff aria-hidden /> : <IconCode aria-hidden />} {open ? "Hide source" : "Edit source"}
       </Button>
+      {loading ? <span id={noteId} className="sr-only">Editing is loading.</span> : null}
     </div>
   );
 }
@@ -185,7 +195,7 @@ export interface InlineContentProps {
    * The artifact page before its editable copy has loaded, for a format that keeps its rendered view
    * (keepsRenderedView): the view is drawn where the unlocked page draws it, and Edit source waits.
    */
-  locked?: boolean | undefined;
+  locked?: LockedState | undefined;
 }
 
 const noFrames: ReadonlySet<string> = new Set();
@@ -275,8 +285,27 @@ function SourceEditor({ kind, content, label, place, onChange, hide }: SourceEdi
 function RenderedWithSource({ kind, content, language, title, files, pageKey, place, handoff, locked, onShowSource }: Pick<InlineContentProps, "kind" | "content" | "language" | "title" | "files" | "pageKey" | "locked" | "onShowSource"> & { place: Placement; handoff: FocusHandoff }) {
   return (
     <ContentFrame place={place}>
-      <SourceSwitch open={false} handoff={handoff} onPress={onShowSource} waiting={locked === true} className="mb-3" />
+      <SourceSwitch open={false} handoff={handoff} onPress={onShowSource} waiting={locked} className="mb-3" />
       <ArtifactView kind={kind} content={content} language={language} title={title} files={files} pageKey={pageKey} />
+    </ContentFrame>
+  );
+}
+
+const onThePage: Placement = { surface: "page", fullWidth: false, theme: null };
+const pressesNothing = () => undefined;
+
+/**
+ * The artifact page's locked body for a format whose first draw is better
+ * left to the server (JSON, which the server colors): the server's view in
+ * the frame the unlocked page uses, under an Edit source that waits. When
+ * editing unlocks, the editor's own view takes its place and nothing moves.
+ */
+export function ViewUnderSource({ waiting, children }: { waiting: LockedState; children: ReactNode }) {
+  const handoff = useRef(false);
+  return (
+    <ContentFrame place={onThePage}>
+      <SourceSwitch open={false} handoff={handoff} onPress={pressesNothing} waiting={waiting} className="mb-3" />
+      {children}
     </ContentFrame>
   );
 }

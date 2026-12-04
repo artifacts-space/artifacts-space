@@ -10,7 +10,7 @@ import { PageConflictNotice, PageEditorChromeProvider } from "@/components/artif
 import { StickyChrome } from "@/components/artifact-page/sticky-chrome";
 import { InlineBody, InlineSummary, InlineTitle } from "@/components/artifact-page/inline-fields";
 import { PageEditFrame, PageInlineEditor, usePageEditor } from "@/components/artifact-page/page-inline-editor";
-import { keepsRenderedView } from "@/components/artifact-page/page-lock-rules";
+import { lockedBodyFor } from "@/components/artifact-page/page-lock-rules";
 import { ArtifactView } from "@/components/artifact-view/artifact-view";
 import { SheetFill } from "@/components/artifact-view/sheet-fill";
 import { SheetFormatProvider, type SheetFormatSaver } from "@/components/artifact-view/sheet-format";
@@ -116,15 +116,21 @@ interface FixtureEditorProps {
 /**
  * The page's edit state. With `late` it starts as the artifact page does
  * for an editor (EditSurface): locked, on its read view, until the editable
- * copy arrives, which here is when the test presses the button. The button
- * is out of the page's flow and stays, so it moves nothing when pressed.
+ * copy arrives, which here is when the test presses "Load the editable
+ * copy"; "Fail the editable copy" is the load that did not go through. The
+ * buttons are out of the page's flow and stay, so they move nothing.
  */
 function LateEditor({ artifact, save, onSaved, children }: Omit<FixtureEditorProps, "late">) {
   const editor = usePageEditor(null, onSaved);
   const { start } = editor;
+  const [failed, setFailed] = useState(false);
+  const settled = editor.artifact !== null || failed;
   return (
-    <PageEditFrame editor={editor} reviewed={false} save={save} signalEditing={keepSignalInTab}>
-      <Button type="button" variant="outline" size="sm" disabled={editor.artifact !== null} onClick={() => { start(artifact); }} className="fixed right-2 bottom-2 z-50">Load the editable copy</Button>
+    <PageEditFrame editor={editor} reviewed={false} save={save} signalEditing={keepSignalInTab} failed={failed}>
+      <div className="fixed right-2 bottom-2 z-50 flex gap-2">
+        <Button type="button" variant="outline" size="sm" disabled={settled} onClick={() => { setFailed(true); }}>Fail the editable copy</Button>
+        <Button type="button" variant="outline" size="sm" disabled={settled} onClick={() => { start(artifact); }}>Load the editable copy</Button>
+      </div>
       {children}
     </PageEditFrame>
   );
@@ -136,11 +142,13 @@ function FixtureEditor({ late, ...props }: FixtureEditorProps) {
   return <PageInlineEditor artifact={props.artifact} reviewed={false} onSaved={props.onSaved} save={props.save} signalEditing={keepSignalInTab}>{props.children}</PageInlineEditor>;
 }
 
-/** The body of a fixture that unlocks late, as the artifact page draws it for an editor: a format that keeps its rendered view is InlineBody's from the start. */
+/** The body, as the artifact page draws it (LinkableBody): how it waits for a late unlock is the page's own rule, lockedBodyFor. */
 function FixtureBody({ artifact, late }: { artifact: ArtifactDto; late: boolean }) {
-  if (late && keepsRenderedView(artifact.kind)) return <InlineBody read={{ kind: artifact.kind, content: artifact.content, language: "", title: artifact.title, files: artifact.files, pageKey: artifact.publicId }} />;
+  const copy = { kind: artifact.kind, content: artifact.content, language: "", title: artifact.title, files: artifact.files, pageKey: artifact.publicId };
+  const { read, underSource } = lockedBodyFor({ canEdit: late, versionId: null }, copy);
+  if (read) return <InlineBody read={read} />;
   return (
-    <InlineBody>
+    <InlineBody underSource={underSource}>
       <ArtifactView kind={artifact.kind} content={artifact.content} title={artifact.title} language="" files={artifact.files} />
     </InlineBody>
   );

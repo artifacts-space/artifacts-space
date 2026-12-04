@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 import { expect, test } from "./support/test";
 
 import { cleanUp, createTestArtifact, localDatabaseEnabled, localDatabaseSkipReason, readyDevUser } from "./support/local-db";
@@ -9,8 +11,9 @@ import { cleanUp, createTestArtifact, localDatabaseEnabled, localDatabaseSkipRea
  * stays: the page once loaded twice, the second time one row lower, when
  * the copy arrived (the owner saw it jump, 2026-12-04). The fixture check
  * is in html-artifact.spec.ts; this one holds the real page's server HTML
- * and its one load. Needs dev sign-in and a local throwaway database
- * (support/local-db.ts); skipped otherwise.
+ * and its one load. JSON keeps the server's view while it waits, colored,
+ * with the row of Edit source held above it. Needs dev sign-in and a local
+ * throwaway database (support/local-db.ts); skipped otherwise.
  */
 
 test.skip(!localDatabaseEnabled(), localDatabaseSkipReason);
@@ -37,6 +40,17 @@ document.getElementById("add").addEventListener("click", () => { clicks += 1; do
 </html>
 `;
 
+/** Holds the page's server actions back until `open` is called, so the editable copy arrives when the test says. */
+async function holdActions(page: Page, path: string): Promise<{ open: () => void }> {
+  const gate: { open: () => void } = { open: () => undefined };
+  const held = new Promise<void>((resolve) => { gate.open = resolve; });
+  await page.route(`**${path}`, async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.continue();
+  });
+  return gate;
+}
+
 test("should load an editor's web page once, in the place the server drew it, when editing unlocks", async ({ page }, testInfo) => {
   await page.goto("/api/dev/sign-in");
   await page.waitForURL(/\/app/);
@@ -45,12 +59,7 @@ test("should load an editor's web page once, in the place the server drew it, wh
   const path = `/artifact/${publicId}`;
 
   // The page's server actions wait until the test has used the page, so the editable copy arrives after that.
-  const gate: { open: () => void } = { open: () => undefined };
-  const held = new Promise<void>((resolve) => { gate.open = resolve; });
-  await page.route(`**${path}`, async (route) => {
-    if (route.request().method() === "POST") await held;
-    await route.continue();
-  });
+  const gate = await holdActions(page, path);
   // Every document a frame of the page loads: the frame document, once per load of the artifact's page.
   const frameLoads: string[] = [];
   page.on("request", (request) => {
@@ -74,4 +83,27 @@ test("should load an editor's web page once, in the place the server drew it, wh
   await expect(shown.locator("#count"), "the page did not load again: it kept its count").toHaveText("1");
   expect(await page.locator("[data-slot=html-page]").boundingBox(), "the page's box did not move").toEqual(before);
   expect(frameLoads, "the frame document loaded once").toEqual(["/"]);
+});
+
+test("should send an editor's JSON colored by the server, under Edit source, and not move it when editing unlocks", async ({ page }, testInfo) => {
+  await page.goto("/api/dev/sign-in");
+  await page.waitForURL(/\/app/);
+  const publicId = await createTestArtifact({ userId: await readyDevUser(), title: `Colored ${testInfo.project.name}`, content: JSON.stringify({ name: "garu", shipped: 3, stable: true }), visibility: "private", theme: null, kind: "json" });
+  created.push(publicId);
+  const path = `/artifact/${publicId}`;
+  const gate = await holdActions(page, path);
+
+  const response = await page.goto(path);
+  const html = await response?.text();
+  expect(html, "the server's HTML already has the row of Edit source").toContain("Edit source");
+  expect(html, "and its JSON is colored there: the browser's own draw would start plain").toContain("text-syntax-");
+  const editSource = page.getByRole("button", { name: "Edit source" });
+  await expect(editSource, "the editable copy has not arrived").toBeDisabled();
+  const json = page.locator("[data-artifact-kind=json]");
+  await expect(json).toContainText("garu");
+  const before = await json.boundingBox();
+
+  gate.open();
+  await expect(editSource).toBeEnabled();
+  expect(await json.boundingBox(), "the JSON did not move").toEqual(before);
 });

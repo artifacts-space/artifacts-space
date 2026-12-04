@@ -126,21 +126,38 @@ on a second domain (`src/lib/page-host/rules.ts`).
   inside a frame of the page's own stays in that frame, as any key does.
 - One frame for each load of the artifact page, for an editor too. The
   artifact page shows an editor the read view until the editable copy
-  arrives (`EditSurface`). For a web page, and every other format that
-  keeps its rendered view under Edit source (`keepsRenderedView` in
-  `page-lock-rules.ts`), the server hands `InlineBody` what it read
-  (`read`) and no view of its own, and `InlineBody` draws the locked page
-  through the components the unlocked page uses, in the same places, with
-  Edit source there from the first draw and waiting (disabled). React then
-  keeps the view when the copy arrives. Never draw the locked view through
-  another tree: React throws it away and builds it again, so the page
-  loads twice and loses what the reader did, and a row that arrives with
-  the editor moves it down (the owner saw both, 2026-12-04). The page files
-  key (`pageFilesKeyOf`) does not depend on the order the files are listed
-  in, because the read view and the editable copy list them in two queries
-  and files attached in one call share their times. Tests:
-  `e2e/html-artifact.spec.ts` ("when editing unlocks") and
-  `e2e/html-page-loads-once-db.spec.ts` on the real page.
+  arrives (`EditSurface`). How the body waits is one rule, `lockedBodyFor`
+  in `page-lock-rules.ts`, which the page (`LinkableBody`) and the editor
+  fixture both call:
+  - A web page, and every other format that keeps its rendered view under
+    Edit source (`keepsRenderedView`: HTML, SVG, Mermaid, a canvas, files),
+    is drawn by `InlineBody` from what the server read (`read`), through
+    the components the unlocked page uses, in the same places. React then
+    keeps the view when the copy arrives. Never draw the locked view
+    through another tree: React throws it away and builds it again, so
+    the page loads twice and loses what the reader did, and a row that
+    arrives with the editor moves it down (the owner saw both,
+    2026-12-04).
+  - JSON keeps the server's view while it waits (`underSource`), because
+    the server sends it colored and a view drawn in a client component
+    starts plain. Only the row of Edit source is held above it.
+  - Edit source is there from the first draw and waits (disabled, with
+    "Editing is loading." as its description). When the copy cannot load
+    it is hidden and its room stays (`PageEditFailedContext`), so nothing
+    moves then either.
+  - Only someone who may edit, served the latest save, gets the copy;
+    `page-lock-rules.test.ts` fails if a reader would.
+  - This holds for the first unlock. A page that was put away and came
+    back (Back) is locked again on the copy the server read for it, which
+    can be older than the last save, so a web page there still loads again
+    for each copy that differs.
+  - The page files key (`pageFilesKeyOf`) does not depend on the order the
+    files are listed in: the read view and the editable copy list them in
+    two queries, and files attached in one call share their times.
+
+  Tests: `e2e/html-artifact.spec.ts` (the three "editable copy" tests, on
+  `/dev/editor?unlock=late`) and `e2e/html-page-loads-once-db.spec.ts` on
+  the real page.
 - `PAGE_HOST` unset (and not `next dev`): no page runs, and `PageFrame`
   draws nothing (`usePagesCanRun`). Tests: `rules.test.ts`,
   `frame-document.test.ts`, `frame-document-pages.test.ts`,

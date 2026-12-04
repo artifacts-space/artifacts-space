@@ -9,7 +9,6 @@ import { TitleIcon } from "@/components/artifact-icon/title-icon";
 import { TitleTheme } from "@/components/artifact-theme/title-theme";
 import { AddCoverButton } from "@/components/artifact-cover/add-cover-button";
 import { ArtifactCover } from "@/components/artifact-cover/artifact-cover";
-import { ApprovedArticle } from "@/components/artifact-page/approved-article";
 import { ServerPageHost } from "@/components/artifact-view/server-page-host";
 import { ViewNotice } from "@/components/artifact-view/view-notice";
 import { ArtifactHeader } from "@/components/artifact-page/artifact-header";
@@ -19,15 +18,13 @@ import { ArtifactHeaderMenu } from "@/components/artifact-page/artifact-header-m
 import { ArtifactPageShare } from "@/components/artifact-page/page-share";
 import type { CsvDownloadSetting } from "@/components/artifact-page/csv-download-item";
 import { EditorIsland } from "@/components/artifact-page/editor-island";
-import { InlineBody, InlineSummary, InlineTitle } from "@/components/artifact-page/inline-fields";
+import { InlineSummary, InlineTitle } from "@/components/artifact-page/inline-fields";
+import { LinkableBody } from "@/components/artifact-page/linkable-body";
 import { PageAttachedFiles } from "@/components/artifact-page/page-attached-files";
 import { PageConflictNotice, PageEditorChromeProvider } from "@/components/artifact-page/page-editor-chrome";
-import { keepsRenderedView } from "@/components/artifact-page/page-lock-rules";
 import { ReportDialog } from "@/components/artifact-page/report-dialog";
 import { StickyChrome } from "@/components/artifact-page/sticky-chrome";
-import { ArtifactView } from "@/components/artifact-view/artifact-view";
 import { BlockLinkTarget } from "@/components/block-links/block-link-target";
-import { ReaderBlockMenu } from "@/components/block-links/reader-block-menu";
 import { SheetFill } from "@/components/artifact-view/sheet-fill";
 import { CsvExportContext } from "@/components/artifact-view/csv-export";
 import { ArtifactSheetFormat } from "@/components/artifact-view/sheet-format";
@@ -35,19 +32,16 @@ import { ThemeBackdrop, ThemeScope } from "@/components/artifact-view/theme-scop
 import { PageOrganizers } from "@/components/projects/page-organizers";
 import { CommentThread } from "@/components/comments/comment-thread";
 import { HarnessByline } from "@/components/harness/harness-byline";
-import { InlineCommentSurface } from "@/components/inline-comments/inline-comment-surface";
 import { InlineCommentsProvider } from "@/components/inline-comments/inline-comments-provider";
 import { LastEdited } from "@/components/history/last-edited";
 import { ViewBeacon } from "@/components/views/view-beacon";
 import { getViewableArtifact, type ViewableArtifact } from "@/lib/access";
 import { readViewMentions } from "@/lib/comments/document-mention-view";
-import type { MentionKind } from "@/lib/comments/mentions";
 import { canSeeComments } from "@/lib/comments/setting-rules";
 import { filesForViewer } from "@/lib/files/download";
 import { csvFileName, mayExportCsv } from "@/lib/csv-export/rules";
 import { canChangeCsvDownloadFor } from "@/lib/csv-export/store";
 import { dropZoneProps } from "@/components/editor/rich/media-bridge";
-import type { FileDto } from "@/lib/files/types";
 import { accountCreatedAt } from "@/lib/account-age";
 import { loadActor } from "@/lib/agents/queries";
 import { loadArtifactByline } from "@/lib/artifact-byline";
@@ -141,17 +135,6 @@ function PendingEditNotice({ viewable }: { viewable: ViewableArtifact }) {
       </span>
     </p>
   );
-}
-
-/** What the body draws from: the artifact, its files, and the @handles its text shows as chips (readViewMentions). */
-interface BodyProps { viewable: ViewableArtifact; files: FileDto[]; mentions: ReadonlyMap<string, MentionKind> }
-
-/** The artifact itself: the shared cached render for an approved version, or a fresh render of the latest. */
-function ArtifactBody({ viewable, files, mentions }: BodyProps) {
-  const { view, version } = viewable;
-  const pageKey = viewable.record.publicId;
-  if (version.versionId) return <ApprovedArticle versionId={version.versionId} savedAt={viewable.served.updatedAt.toISOString()} files={files} pageKey={pageKey} />;
-  return <ArtifactView kind={view.kind} content={view.content} title={view.title} language={view.language} files={files} pageKey={pageKey} mentions={mentions} />;
 }
 
 /** Who saved the version this reader sees, or null when they are gone. Shares the byline's lookup when it is the author (loadActor). */
@@ -285,40 +268,6 @@ function SignUpAndReport({ copy, publicId, visibility }: { copy: VisibilityCopy;
       ) : null}
       {reportable ? <ReportDialog publicId={publicId} /> : null}
     </div>
-  );
-}
-
-/**
- * The read view of the body. For editors of a Markdown or Text artifact it
- * takes the room the document editor will (at least half the window, the
- * rich editor's space under the text, and its format bar on touch screens),
- * so nothing below moves when editing unlocks.
- */
-function BodyReadView({ viewable, files, mentions }: BodyProps) {
-  const body = <ArtifactBody viewable={viewable} files={files} mentions={mentions} />;
-  // Readers comment on a Markdown artifact's words here; editors get the same in the editor that replaces this view.
-  if (!viewable.canEdit) return <InlineCommentSurface>{body}</InlineCommentSurface>;
-  if (viewable.view.kind === "markdown") return <div data-editor-space="" className="pointer-coarse:pt-12"><div className="min-h-[50dvh] pb-24">{body}</div></div>;
-  if (viewable.view.kind === "text") return <div data-editor-space="" className="min-h-[50dvh]">{body}</div>;
-  return body;
-}
-
-/**
- * The body, unlocked for editors (with block handles and the block menu
- * once editing loads). In a Markdown artifact, readers right-click a block
- * to copy a link to it. An editor's web page, diagram, or board is drawn by
- * InlineBody from the start (`read`), so unlocking never draws it again.
- */
-function LinkableBody({ canComment, ...body }: BodyProps & { canComment: boolean }) {
-  const { viewable } = body;
-  const { view } = viewable;
-  if (viewable.canEdit && !viewable.version.versionId && keepsRenderedView(view.kind)) return <InlineBody canComment={canComment} read={{ kind: view.kind, content: view.content, language: view.language, title: view.title, files: body.files, pageKey: viewable.record.publicId }} />;
-  return (
-    <InlineBody canComment={canComment}>
-      <ReaderBlockMenu publicId={viewable.record.publicId} enabled={viewable.view.kind === "markdown"}>
-        <BodyReadView {...body} />
-      </ReaderBlockMenu>
-    </InlineBody>
   );
 }
 

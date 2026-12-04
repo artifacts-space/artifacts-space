@@ -61,7 +61,7 @@ async function Fixture({ searchParams }: { searchParams: PageProps<"/dev/editor"
  * or media: the Markdown editor with uploads kept in the tab (media-editor-fixture.tsx; `?doc=gallery` loads a document with several images, and `&as=reader` shows it in the read view),
  * or lists: the same editor on list items that hold code blocks (list-items-fixture.ts),
  * or links: the same editor on a document with links (links-fixture.tsx; `&as=reader` shows it in the read view).
- * `?unlock=late` starts the page locked, on its read view, as the artifact page is while an editor's copy loads, until "Load the editable copy" is pressed.
+ * `?unlock=late` starts the page locked, on its read view, as the artifact page is while an editor's copy loads, until "Load the editable copy" is pressed ("Fail the editable copy" is the load that did not go through).
  * `?save=fail` fails every save; `?save=agent` lands the first save over an agent's save. `?mentions=1` gives the Markdown document people to @mention (`late`: the list arrives when the test says; `fail`: its requests fail until the test says otherwise).
  * Returns 404 in every other environment.
  */
