@@ -137,6 +137,28 @@ test("should keep the frame open on another page of the site, past the time the 
   await expect(frame.locator("#page")).toHaveText("About");
 });
 
+test("should show another page of the site again when it loads again while its page of this site is put away", async ({ page }) => {
+  // The router keeps the page of this site a reader left, hidden, with its effects off. A page of the site's own
+  // that loads again then says "opened" to nobody, and waits for a files address that never came: it stayed blank.
+  const frame = await openSite(page);
+  await frame.locator("#to-about").click();
+  await expect(frame.locator("#page")).toHaveText("About");
+  const here = page.url();
+  const inFrame = await (await page.locator(frameSelector).elementHandle()).contentFrame();
+
+  await page.getByRole("link", { name: "Leave for the home page" }).click();
+  await page.waitForURL((url) => url.pathname === "/");
+  await expect(page.locator(frameSelector)).toBeHidden();
+  const loadedAgain = page.waitForEvent("framenavigated", (navigated) => navigated === inFrame);
+  await inFrame?.evaluate(() => { location.reload(); });
+  await (await loadedAgain).waitForLoadState("load");
+  await page.goBack();
+  await page.waitForURL(here);
+
+  await expect(frame.locator("#page"), "the page of the site is written again").toHaveText("About");
+  await expect(frame.locator("#styled")).toHaveCSS("color", "rgb(0, 128, 0)");
+});
+
 test("should give a browser that goes to a page's address the frame document, and only the frame document's fetch its source, as text", async ({ page, request, baseURL }) => {
   await openSite(page);
   const address = await frameAddress(page);

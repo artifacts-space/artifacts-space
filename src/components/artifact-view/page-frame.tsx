@@ -229,8 +229,9 @@ interface OpenQuestion {
  * - A frame document that said "ready" to nobody (a browser without
  *   `moveBefore` loads the frame again when React moves the hidden page,
  *   page-frame-moves.ts; a page can also reload itself) gets its page
- *   now, as it would have then. The reader once came back to a blank
- *   frame. The note of it is kept by page-frame-ready.ts.
+ *   now, as it would have then, and one that said "opened" at another
+ *   page of the site gets the newest files address. The reader once came
+ *   back to a blank frame. The note of it is kept by page-frame-ready.ts.
  * - A question asked while nothing listens could only time out, and close
  *   a page that did nothing wrong, so none is asked then. One is owed
  *   instead, for a load in that time (a `load` is also a slow image
@@ -296,17 +297,19 @@ function usePageHandshake({ frameRef, origin, html, onLeft, onReady, onOpened, o
     const owed = owedRef.current;
     owedRef.current = false;
     // The frame document waits for the page: it said so unheard, or it loaded for the first time while nothing listened.
-    if (unheard || (owed && !sentRef.current)) {
+    if (unheard === "ready" || (unheard === null && owed && !sentRef.current)) {
       onReady();
       send();
     }
-    if (unheard || owed) ask();
+    // At another page of the site it waits for the newest files address instead.
+    if (unheard === "opened") onOpened();
+    if (unheard !== null || owed) ask();
     return () => {
       hereRef.current = false;
       owedRef.current = questionRef.current !== null;
       stopListeningToFrame(frame);
     };
-  }, [frameRef, onReady, send, ask]);
+  }, [frameRef, onReady, onOpened, send, ask]);
 
   const onLoad = useCallback(() => {
     if (!hereRef.current) {

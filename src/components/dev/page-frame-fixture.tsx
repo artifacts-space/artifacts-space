@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { ArtifactFilesProvider } from "@/components/artifact-view/files-context";
@@ -109,6 +110,8 @@ function FilesPage() {
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-3 p-4">
       <h1 className="text-lg font-semibold">Page files fixture</h1>
+      {/* A link of the site's own, so the router keeps this page, hidden, for Back (e2e/page-files-sites.spec.ts). */}
+      <Link href="/" className="self-start text-sm underline">Leave for the home page</Link>
       <ArtifactFilesProvider files={filesPageFiles}>
         <HtmlView content={filesPage} title="Fixture page" pageKey="fixture-page-files" />
       </ArtifactFilesProvider>

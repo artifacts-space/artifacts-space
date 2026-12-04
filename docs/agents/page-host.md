@@ -210,9 +210,11 @@ on a second domain (`src/lib/page-host/rules.ts`).
     - A frame document's "ready" that nobody heard is noted by one
       listener for the whole document, which no effect turns off
       (`page-frame-ready.ts`), and answered on return: the frame document
-      gets the page then. What the reader did in the page is lost there;
-      the page is not. Only "ready" counts as a new document: a frame
-      also fires `load` when a slow image of the page arrives.
+      gets the page then. So is its "opened" at another page of the
+      site, which gets the newest files address. What the reader did in
+      the page is lost there; the page is not. Only these two words count
+      as a new document: a frame also fires `load` when a slow image of
+      the page arrives.
     - No question is asked while nothing listens: it could only time out
       and close a page that did nothing wrong. A question is owed
       instead, for any load in that time and for one that was open when
@@ -230,8 +232,10 @@ on a second domain (`src/lib/page-host/rules.ts`).
   `moveBefore` taken away, the page runs again from its start; a slow
   image that arrives while the page of the site is hidden neither starts
   the page anew nor closes it; a page that left its frame meanwhile is
-  closed on return) and `e2e/artifact-back-db.spec.ts` on the real
-  artifact page and the workspace pane. The browser tests run on `next
+  closed on return), `e2e/page-files-sites.spec.ts` (another page of the
+  site that loads again while hidden is written again), and
+  `e2e/artifact-back-db.spec.ts` on the real artifact page and the
+  workspace pane. The browser tests run on `next
   dev`, where React runs each effect twice when a kept page is shown
   again; that second run can hide a question left open by mistake, so a
   test of what happens while a page is hidden stays away longer than

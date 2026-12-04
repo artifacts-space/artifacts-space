@@ -313,6 +313,9 @@ test("should keep the page, with what its reader did, when a slow image of it ar
   await expect(page.locator(frameSelector), "the page is not closed").toBeVisible();
   await expect(page.locator("[data-slot=page-frame-left]")).toHaveCount(0);
   await expect(shown.locator("#count"), "and was not started anew").toHaveText("1");
+  // The question owed for that load is asked now, and answered: the page is still open once its time is over.
+  await page.waitForTimeout(PAGE_ANSWER_MS + 1000);
+  await expect(page.locator("[data-slot=page-frame-left]"), "nor is it closed later").toHaveCount(0);
   await shown.getByRole("button", { name: "Add one" }).click();
   await expect(shown.locator("#count")).toHaveText("2");
 });
@@ -321,6 +324,7 @@ test("should close a page that sent its frame to another address while its page 
   test.slow();
   // Nothing listens while the page of the site is hidden, so the site cannot ask then whether the frame still holds
   // its page. It owes the question, and asks it on return: a page that left meanwhile is closed as ever.
+  // A guard on the owed question: without it this page is never closed. It does not tell apart how the page came back.
   allowPageError("Failed to load resource: the server responded with a status of 404", "The page sends its frame to an address the page host does not serve, on purpose.");
   allowPageError(/Framing .* violates the following Content Security Policy directive: "frame-ancestors 'none'"/, "The page host's 404 answer may not be framed, so the browser refuses to show it.");
   allowPageError("does not match the recipient window's origin", "The frame holds another document, so the site's question is not delivered, on purpose.");
