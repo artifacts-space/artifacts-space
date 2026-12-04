@@ -1,4 +1,4 @@
-import type { Options } from "react-markdown";
+import type { PluggableList } from "unified";
 import remarkGfm from "remark-gfm";
 
 import { remarkBlockColors } from "@/lib/block-colors/remark-block-colors";
@@ -15,4 +15,4 @@ import { remarkPlaceholderTags } from "@/lib/markdown/remark-placeholder-tags";
  * MCP write results find the raw HTML the page skips with it too
  * (src/lib/markdown/skipped-html-rules.ts).
  */
-export const markdownSyntaxPlugins: NonNullable<Options["remarkPlugins"]> = [remarkGfm, remarkFenceInfo, remarkBlockColors, remarkCellBreaks, remarkPlaceholderTags];
+export const markdownSyntaxPlugins: PluggableList = [remarkGfm, remarkFenceInfo, remarkBlockColors, remarkCellBreaks, remarkPlaceholderTags];
