@@ -8,9 +8,9 @@ import { ArtifactHeaderMenu } from "@/components/artifact-page/artifact-header-m
 import { PageAttachedFiles } from "@/components/artifact-page/page-attached-files";
 import { PageConflictNotice, PageEditorChromeProvider } from "@/components/artifact-page/page-editor-chrome";
 import { StickyChrome } from "@/components/artifact-page/sticky-chrome";
-import { InlineBody, InlineSummary, InlineTitle } from "@/components/artifact-page/inline-fields";
+import { InlineSummary, InlineTitle } from "@/components/artifact-page/inline-fields";
 import { PageEditFrame, PageInlineEditor, usePageEditor } from "@/components/artifact-page/page-inline-editor";
-import { lockedBodyFor } from "@/components/artifact-page/page-lock-rules";
+import { WaitingBody } from "@/components/artifact-page/waiting-body";
 import { ArtifactView } from "@/components/artifact-view/artifact-view";
 import { SheetFill } from "@/components/artifact-view/sheet-fill";
 import { SheetFormatProvider, type SheetFormatSaver } from "@/components/artifact-view/sheet-format";
@@ -142,15 +142,13 @@ function FixtureEditor({ late, ...props }: FixtureEditorProps) {
   return <PageInlineEditor artifact={props.artifact} reviewed={false} onSaved={props.onSaved} save={props.save} signalEditing={keepSignalInTab}>{props.children}</PageInlineEditor>;
 }
 
-/** The body, as the artifact page draws it (LinkableBody): how it waits for a late unlock is the page's own rule, lockedBodyFor. */
+/** The body, through the artifact page's own piece (WaitingBody): a fixture that unlocks late waits as the page does for someone who may edit. */
 function FixtureBody({ artifact, late }: { artifact: ArtifactDto; late: boolean }) {
   const copy = { kind: artifact.kind, content: artifact.content, language: "", title: artifact.title, files: artifact.files, pageKey: artifact.publicId };
-  const { read, underSource } = lockedBodyFor({ canEdit: late, versionId: null }, copy);
-  if (read) return <InlineBody read={read} />;
   return (
-    <InlineBody underSource={underSource}>
+    <WaitingBody viewer={{ canEdit: late, versionId: null }} copy={copy}>
       <ArtifactView kind={artifact.kind} content={artifact.content} title={artifact.title} language="" files={artifact.files} />
-    </InlineBody>
+    </WaitingBody>
   );
 }
 

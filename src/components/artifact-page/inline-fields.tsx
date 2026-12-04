@@ -1,6 +1,6 @@
 "use client";
 
-import { InlineContent, ViewUnderSource, type InlineContentProps, type LockedState } from "@/components/app/artifact-editor/inline-content";
+import { InlineContent, type InlineContentProps, type LockedState } from "@/components/app/artifact-editor/inline-content";
 import { EditorLoadingFallback } from "@/components/editor/document-editor";
 import { BlockMenuFor } from "@/components/editor/rich/block-menu/block-menu-context";
 import { LineField } from "@/components/line-field";
@@ -54,9 +54,14 @@ function lockedBody(read: BodyReadCopy, locked: LockedState): InlineContentProps
   return { ...read, revision: 0, sourceOpen: false, locked, onChange: waits, onShowSource: waits };
 }
 
-/** The body once the editable copy has loaded: the draft, editable in place. */
-function unlockedBody({ artifact, draft, revision, sourceOpen, update, showSource, hideSource, changedFrames }: PageEdit): InlineContentProps {
+/**
+ * The body once the editable copy has loaded: the draft, editable in place.
+ * The server's colors (`read.lines`) stay for as long as the draft is the
+ * content the server colored.
+ */
+function unlockedBody({ artifact, draft, revision, sourceOpen, update, showSource, hideSource, changedFrames }: PageEdit, read: BodyReadCopy | null | undefined): InlineContentProps {
   return {
+    lines: read?.content === draft.content ? read.lines : undefined,
     kind: draft.kind,
     content: draft.content,
     language: draft.language,
@@ -77,28 +82,22 @@ function unlockedBody({ artifact, draft, revision, sourceOpen, update, showSourc
  * A Markdown document gets block handles and the block menu; `canComment`
  * says whether its Comment action may open the comments under the page.
  *
- * Until the editable copy has loaded, the page says how the body waits
- * (lockedBodyFor in page-lock-rules.ts):
- *
- * - `read`, for a format that keeps its rendered view when editing unlocks
- *   (a web page, a diagram, a board): the view is drawn from that copy
- *   through the same components, in the same places, as the unlocked page
- *   draws it, so React keeps it when the editable copy arrives. A web
- *   page's frame is then one frame that loads once. Drawn from `children`
- *   instead, the view was thrown away and built again at that moment: the
- *   page loaded twice, one row lower the second time.
- * - `underSource`, for JSON: the server's view (`children`) shows, with the
- *   row of Edit source above it from the first draw.
- *
- * Either way nothing under Edit source moves when editing unlocks, and the
- * button is gone, with its room kept, once the copy could not load.
- * e2e/html-artifact.spec.ts holds it.
+ * `read` is for an editor of a format that keeps its rendered view when
+ * editing unlocks (WaitingBody decides, by lockedReadCopy): a web page, a
+ * diagram, a board, JSON. Until the editable copy has loaded, the view is
+ * drawn from that copy through the same components, in the same places, as
+ * the unlocked page draws it, so React keeps it when the copy arrives. A
+ * web page's frame is then one frame that loads once, and nothing under
+ * Edit source moves; the button is hidden, with its room kept, once the
+ * copy could not load. Drawn from `children` instead, the view was thrown
+ * away and built again at that moment: the page loaded twice, one row
+ * lower the second time. e2e/html-artifact.spec.ts holds it.
  */
-export function InlineBody({ canComment = false, read, underSource = false, children }: { canComment?: boolean; read?: BodyReadCopy | null | undefined; underSource?: boolean; children?: React.ReactNode }) {
+export function InlineBody({ canComment = false, read, children }: { canComment?: boolean; read?: BodyReadCopy | null | undefined; children?: React.ReactNode }) {
   const edit = usePageEdit();
   const locked: LockedState = usePageEditFailed() ? "failed" : "loading";
-  const body = edit ? unlockedBody(edit) : read && lockedBody(read, locked);
-  if (!body) return underSource ? <ViewUnderSource waiting={locked}>{children}</ViewUnderSource> : children;
+  const body = edit ? unlockedBody(edit, read) : read && lockedBody(read, locked);
+  if (!body) return children;
   return (
     // While the rich editor's code loads, the read view stays in place.
     <BlockMenuFor artifact={edit?.artifact ?? null} canComment={canComment}>

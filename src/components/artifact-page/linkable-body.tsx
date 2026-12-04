@@ -1,6 +1,5 @@
 import { ApprovedArticle } from "@/components/artifact-page/approved-article";
-import { InlineBody } from "@/components/artifact-page/inline-fields";
-import { lockedBodyFor } from "@/components/artifact-page/page-lock-rules";
+import { WaitingBody } from "@/components/artifact-page/waiting-body";
 import { ArtifactView } from "@/components/artifact-view/artifact-view";
 import { ReaderBlockMenu } from "@/components/block-links/reader-block-menu";
 import { InlineCommentSurface } from "@/components/inline-comments/inline-comment-surface";
@@ -11,7 +10,9 @@ import type { FileDto } from "@/lib/files/types";
 /*
  * The body of the artifact page (src/app/artifact/[publicId]/page.tsx), as
  * the server draws it for one viewer: the artifact itself, and how it waits
- * for editing to unlock for someone who may edit.
+ * for editing to unlock for someone who may edit. A server module: it draws
+ * ApprovedArticle, an async cached server component that reads the
+ * database, so a client module that imported this would not build.
  */
 
 /** What the body draws from: the artifact, its files, and the @handles its text shows as chips (readViewMentions). */
@@ -44,19 +45,18 @@ function BodyReadView({ viewable, files, mentions }: BodyProps) {
  * The body, unlocked for editors (with block handles and the block menu
  * once editing loads). In a Markdown artifact, readers right-click a block
  * to copy a link to it. How an editor's body waits for the editable copy is
- * lockedBodyFor's: a web page, diagram, or board is InlineBody's from the start.
+ * WaitingBody's: a web page, diagram, or board is drawn from the copy from
+ * the start, and this view of it is then neither drawn nor sent.
  */
 export function LinkableBody({ canComment, ...body }: BodyProps & { canComment: boolean }) {
   const { viewable } = body;
   const { view } = viewable;
   const copy = { kind: view.kind, content: view.content, language: view.language, title: view.title, files: body.files, pageKey: viewable.record.publicId };
-  const { read, underSource } = lockedBodyFor({ canEdit: viewable.canEdit, versionId: viewable.version.versionId }, copy);
-  if (read) return <InlineBody canComment={canComment} read={read} />;
   return (
-    <InlineBody canComment={canComment} underSource={underSource}>
-      <ReaderBlockMenu publicId={viewable.record.publicId} enabled={viewable.view.kind === "markdown"}>
+    <WaitingBody viewer={{ canEdit: viewable.canEdit, versionId: viewable.version.versionId }} copy={copy} canComment={canComment}>
+      <ReaderBlockMenu publicId={viewable.record.publicId} enabled={view.kind === "markdown"}>
         <BodyReadView {...body} />
       </ReaderBlockMenu>
-    </InlineBody>
+    </WaitingBody>
   );
 }

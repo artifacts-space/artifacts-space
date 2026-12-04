@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, type RefObject } from "react";
 
 import { IconCode, IconCodeOff } from "@tabler/icons-react";
 
@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { canEditBlocks, UiBlockEditor } from "@/components/ui-editor/ui-block-editor";
 import type { ArtifactKind } from "@/lib/artifact-types";
 import type { FileDto } from "@/lib/files/types";
+import type { SyntaxLine } from "@/lib/syntax/tokens";
 import { editColumnClass, bodyFillsColumnClass } from "@/lib/page-width/rules";
 import type { Theme } from "@/lib/themes/schema";
 import { cn } from "@/lib/utils";
@@ -196,6 +197,8 @@ export interface InlineContentProps {
    * (keepsRenderedView): the view is drawn where the unlocked page draws it, and Edit source waits.
    */
   locked?: LockedState | undefined;
+  /** JSON only: the lines the server colored for this very content (BodyReadCopy's `lines`), so the view is colored from its first draw. */
+  lines?: SyntaxLine[] | undefined;
 }
 
 const noFrames: ReadonlySet<string> = new Set();
@@ -282,30 +285,11 @@ function SourceEditor({ kind, content, label, place, onChange, hide }: SourceEdi
 }
 
 /** The rendered view for formats edited through View source, with a quiet way into it. */
-function RenderedWithSource({ kind, content, language, title, files, pageKey, place, handoff, locked, onShowSource }: Pick<InlineContentProps, "kind" | "content" | "language" | "title" | "files" | "pageKey" | "locked" | "onShowSource"> & { place: Placement; handoff: FocusHandoff }) {
+function RenderedWithSource({ kind, content, language, title, files, pageKey, place, handoff, locked, lines, onShowSource }: Pick<InlineContentProps, "kind" | "content" | "language" | "title" | "files" | "pageKey" | "locked" | "lines" | "onShowSource"> & { place: Placement; handoff: FocusHandoff }) {
   return (
     <ContentFrame place={place}>
       <SourceSwitch open={false} handoff={handoff} onPress={onShowSource} waiting={locked} className="mb-3" />
-      <ArtifactView kind={kind} content={content} language={language} title={title} files={files} pageKey={pageKey} />
-    </ContentFrame>
-  );
-}
-
-const onThePage: Placement = { surface: "page", fullWidth: false, theme: null };
-const pressesNothing = () => undefined;
-
-/**
- * The artifact page's locked body for a format whose first draw is better
- * left to the server (JSON, which the server colors): the server's view in
- * the frame the unlocked page uses, under an Edit source that waits. When
- * editing unlocks, the editor's own view takes its place and nothing moves.
- */
-export function ViewUnderSource({ waiting, children }: { waiting: LockedState; children: ReactNode }) {
-  const handoff = useRef(false);
-  return (
-    <ContentFrame place={onThePage}>
-      <SourceSwitch open={false} handoff={handoff} onPress={pressesNothing} waiting={waiting} className="mb-3" />
-      {children}
+      <ArtifactView kind={kind} content={content} language={language} title={title} files={files} pageKey={pageKey} lines={lines} />
     </ContentFrame>
   );
 }
@@ -335,7 +319,7 @@ function Content({ handoff, ...props }: InlineContentProps & { handoff: FocusHan
   if (sourceOpen) return <SourceEditor kind={kind} content={content} label="Artifact source" place={place} onChange={onChange} hide={hide} />;
   if (kind === "code") return <SourceEditor kind={kind} content={content} label="Artifact content" place={place} onChange={onChange} />;
   // Before the editors, and by the rule the artifact page reads: the page draws this view before editing unlocks, and it must be the one drawn after.
-  if (keepsRenderedView(kind)) return <RenderedWithSource kind={kind} content={content} language={props.language} title={props.title} files={props.files} pageKey={props.pageKey} place={place} handoff={handoff} locked={props.locked} onShowSource={onShowSource} />;
+  if (keepsRenderedView(kind)) return <RenderedWithSource kind={kind} content={content} language={props.language} title={props.title} files={props.files} pageKey={props.pageKey} place={place} handoff={handoff} locked={props.locked} lines={props.lines} onShowSource={onShowSource} />;
   return <EditedInPlace {...props} place={place} handoff={handoff} />;
 }
 

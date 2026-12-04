@@ -126,21 +126,22 @@ on a second domain (`src/lib/page-host/rules.ts`).
   inside a frame of the page's own stays in that frame, as any key does.
 - One frame for each load of the artifact page, for an editor too. The
   artifact page shows an editor the read view until the editable copy
-  arrives (`EditSurface`). How the body waits is one rule, `lockedBodyFor`
-  in `page-lock-rules.ts`, which the page (`LinkableBody`) and the editor
-  fixture both call:
+  arrives (`EditSurface`). How the body waits is decided in one place,
+  `WaitingBody` (by `lockedReadCopy` in `page-lock-rules.ts`), which the
+  page (`LinkableBody`) and the editor fixture both draw:
   - A web page, and every other format that keeps its rendered view under
-    Edit source (`keepsRenderedView`: HTML, SVG, Mermaid, a canvas, files),
-    is drawn by `InlineBody` from what the server read (`read`), through
-    the components the unlocked page uses, in the same places. React then
-    keeps the view when the copy arrives. Never draw the locked view
-    through another tree: React throws it away and builds it again, so
-    the page loads twice and loses what the reader did, and a row that
-    arrives with the editor moves it down (the owner saw both,
+    Edit source (`keepsRenderedView`: HTML, JSON, SVG, Mermaid, a canvas,
+    files), is drawn by `InlineBody` from what the server read (`read`),
+    through the components the unlocked page uses, in the same places.
+    React then keeps the view when the copy arrives. Never draw the
+    locked view through another tree: React throws it away and builds it
+    again, so the page loads twice and loses what the reader did, and a
+    row that arrives with the editor moves it down (the owner saw both,
     2026-12-04).
-  - JSON keeps the server's view while it waits (`underSource`), because
-    the server sends it colored and a view drawn in a client component
-    starts plain. Only the row of Edit source is held above it.
+  - JSON drawn that way is in a client component, which has no
+    highlighter and would start plain. So `WaitingBody` sends the lines
+    the server colored with the copy (`lines`), and the view uses them
+    for as long as the draft is the content the server read.
   - Edit source is there from the first draw and waits (disabled, with
     "Editing is loading." as its description). When the copy cannot load
     it is hidden and its room stays (`PageEditFailedContext`), so nothing

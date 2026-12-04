@@ -81,17 +81,19 @@ test("should take Edit source away, and leave the page where it is, when the edi
   expect(await page.locator("[data-slot=html-page]").boundingBox(), "the page's box did not move").toEqual(before);
 });
 
-test("should hold the row of Edit source above JSON from the first draw, so the JSON does not move when editing unlocks", async ({ page }) => {
-  // JSON keeps the server's view while it waits (the server colors it); only the row above it is held.
+test("should keep the JSON view, in its place, when editing unlocks", async ({ page }) => {
+  // JSON has no frame to load, but its view is kept all the same: it does not move, and a reader in it stays where they were.
   await page.goto("/dev/editor?kind=json&unlock=late");
   const editSource = page.getByRole("button", { name: "Edit source" });
   await expect(editSource).toBeDisabled();
   const json = page.locator("[data-artifact-kind=json]");
+  const view = await json.elementHandle();
   const before = await json.boundingBox();
   const corner = await editSource.boundingBox();
 
   await page.getByRole("button", { name: "Load the editable copy" }).click();
   await expect(editSource).toBeEnabled();
+  expect(await json.evaluate((now, was) => now === was, view), "the view drawn first is still the view").toBe(true);
   expect(await json.boundingBox(), "the JSON did not move").toEqual(before);
   expect(await editSource.boundingBox(), "nor did Edit source").toEqual(corner);
 });

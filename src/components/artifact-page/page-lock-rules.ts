@@ -1,5 +1,6 @@
 import type { ArtifactKind } from "@/lib/artifact-types";
 import type { FileDto } from "@/lib/files/types";
+import type { SyntaxLine } from "@/lib/syntax/tokens";
 
 /**
  * The artifact page's saved copy is null while the page is locked to its read
@@ -18,12 +19,12 @@ export function savedCopyAfterSave<T>(current: T | null, answer: T): T | null {
 }
 
 /**
- * The formats whose rendered view the locked page draws itself, as the
- * unlocked page does. Each holds something a second draw would lose or load
- * again: a web page's frame, a diagram's drawing, a board's place, a
- * file's player.
+ * The formats with no editor of their own in place. Each shows its rendered
+ * view under Edit source, and most hold something a second draw would lose
+ * or load again: a web page's frame, a diagram's drawing, a board's place,
+ * a file's player, where the reader was in long JSON.
  */
-const keptKinds: ReadonlySet<string> = new Set(["html", "svg", "mermaid", "canvas", "file"]);
+const keptKinds: ReadonlySet<string> = new Set(["html", "json", "svg", "mermaid", "canvas", "file"]);
 
 /**
  * Whether a format keeps its rendered view when editing unlocks. The locked
@@ -35,7 +36,7 @@ const keptKinds: ReadonlySet<string> = new Set(["html", "svg", "mermaid", "canva
  * it, which can be older than the last save, so a web page there still
  * loads again for each copy that differs, as it did before this rule.
  * An interface is not one: whether it opens in the block editor depends on
- * its content. Nor is JSON: see lockedBodyFor.
+ * its content.
  */
 export function keepsRenderedView(kind: string): boolean {
   return keptKinds.has(kind);
@@ -50,29 +51,23 @@ export interface BodyReadCopy {
   files: readonly FileDto[];
   /** The artifact's public id. */
   pageKey: string;
+  /**
+   * JSON only: the lines of its pretty print as the server colored them (WaitingBody). A view drawn in a client
+   * component has no highlighter and would start plain; with these it is colored from the first draw, for as
+   * long as the content is the one the server read.
+   */
+  lines?: SyntaxLine[] | undefined;
 }
-
-/** How the artifact page draws the body until the editable copy has loaded (InlineBody's `read` and `underSource`). */
-export interface LockedBody {
-  /** Set when the page draws the view itself from this copy, through the unlocked page's components (keepsRenderedView). Null when the server's own view shows. */
-  read: BodyReadCopy | null;
-  /** The view sits under an Edit source that waits, where the unlocked page has it, so nothing moves when editing unlocks. */
-  underSource: boolean;
-}
-
-const serverView: LockedBody = { read: null, underSource: false };
 
 /**
- * How the artifact page draws this viewer's body until the editable copy
- * has loaded. Only someone who may edit, and is served the latest save,
- * waits for one; everyone else gets the server's view alone, and never the
- * copy. A format that keeps its rendered view is drawn from the copy. JSON
- * keeps the server's view, which arrives colored (the browser's own draw
- * starts plain), with the row of Edit source held above it. The formats
- * edited in place, and an interface, keep the server's view as it is.
+ * The copy the artifact page hands the body to draw until the editable copy
+ * has loaded, or null when the server's own view shows. Only someone who
+ * may edit, and is served the latest save, waits for an editable copy;
+ * everyone else gets the server's view, and never the copy. Among editors,
+ * only a format that keeps its rendered view is drawn from the copy: the
+ * formats edited in place, and an interface, keep the server's view.
  */
-export function lockedBodyFor(viewer: { canEdit: boolean; versionId: string | null }, copy: BodyReadCopy): LockedBody {
-  if (!viewer.canEdit || viewer.versionId !== null) return serverView;
-  if (keepsRenderedView(copy.kind)) return { read: copy, underSource: true };
-  return copy.kind === "json" ? { read: null, underSource: true } : serverView;
+export function lockedReadCopy(viewer: { canEdit: boolean; versionId: string | null }, copy: BodyReadCopy): BodyReadCopy | null {
+  if (!viewer.canEdit || viewer.versionId !== null) return null;
+  return keepsRenderedView(copy.kind) ? copy : null;
 }
