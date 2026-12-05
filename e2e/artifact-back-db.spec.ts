@@ -20,6 +20,16 @@ test.skip(!localDatabaseEnabled(), localDatabaseSkipReason);
 
 const created: string[] = [];
 
+/**
+ * Where the editor is pressed before the page is left: at the start of the
+ * text, away from the middle of the paragraph that is pressed after Back.
+ * ProseMirror (1.43 and later) counts presses itself: a second press on the
+ * same spot within 500ms, even with presses elsewhere between them, is a
+ * double click that selects the word there, and a fast run gets back that
+ * quickly.
+ */
+const pressBeforeLeaving = { position: { x: 2, y: 2 } };
+
 test.afterAll(async () => {
   await cleanUp(created, []);
 });
@@ -32,7 +42,7 @@ test("should show the artifact again, editable, when its editor goes to the work
 
   await page.goto(`/artifact/${publicId}`);
   const body = page.getByRole("textbox", { name: "Artifact content" });
-  await body.getByText("First draft.").click();
+  await body.getByText("First draft.").click(pressBeforeLeaving);
   await page.getByRole("banner").getByRole("link", { name: "artifacts.space home" }).click();
   await page.waitForURL(/\/app/);
 
@@ -59,7 +69,7 @@ test("should keep the workspace pane's editor working when its editor opens anot
 
   await page.goto(`/app?artifact=${publicId}`);
   const body = page.getByRole("textbox", { name: "Artifact content" });
-  await body.getByText("First draft.").click();
+  await body.getByText("First draft.").click(pressBeforeLeaving);
   // A link of the app's own, so the router keeps this page for Back.
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();

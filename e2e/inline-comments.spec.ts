@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./support/test";
 
-import { card, highlighted, pointOn, select, selectAcross } from "./support/inline-comments";
+import { card, dragAcross, highlighted, pointOn, select, selectAcross } from "./support/inline-comments";
 
 /*
  * Inline comments on a Markdown artifact, on the dev fixture
@@ -27,9 +27,7 @@ test.describe("in the editor", () => {
 
   test("should start a comment in a card at the selected words, not in a dialog, when Comment is pressed over a selection", async ({ page }) => {
     await openEditor(page);
-    await select(editor(page), "single writer");
-    await editor(page).focus();
-    await select(editor(page), "single writer");
+    await dragAcross(page, editor(page), "single writer");
     await page.getByRole("toolbar", { name: "Format text" }).getByRole("button", { name: "Comment" }).click();
 
     await expect(card(page)).toBeVisible();

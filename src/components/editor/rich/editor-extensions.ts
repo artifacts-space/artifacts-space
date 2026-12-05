@@ -3,6 +3,7 @@ import { Placeholder } from "@tiptap/extensions";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 
 import { CodeBlockView } from "./code-block-view";
+import { DiagramPress } from "./diagram-press";
 import { LinkOpen } from "./link-open";
 import { MarkdownPaste, type PastedLinkRule } from "./markdown-paste";
 import { markdownSchemaExtensions } from "./markdown-schema";
@@ -60,8 +61,9 @@ function placeholderRule(boxPlaceholder: string | undefined): (context: Placehol
  * for code, media, and raw blocks, the placeholder, the slash menu (not in a
  * box such as a comment), file
  * paste and drop (before Markdown paste, so a pasted screenshot uploads),
- * Markdown paste, ⌘K or Ctrl+K for links, and ⌘-click or Ctrl+click to open
- * a link (link-open.ts).
+ * Markdown paste, ⌘K or Ctrl+K for links, ⌘-click or Ctrl+click to open
+ * a link (link-open.ts), and presses on a diagram kept out of the mouse
+ * selection (diagram-press.ts).
  */
 export function richEditorExtensions(options: RichEditorOptions): AnyExtension[] {
   const media = options.media ?? true;
@@ -77,6 +79,7 @@ export function richEditorExtensions(options: RichEditorOptions): AnyExtension[]
     media ? MediaInput : MediaRefusal.configure({ onRefuse: options.onMediaRefused ?? (() => undefined) }),
     options.pastedLinks ? MarkdownPaste.configure({ keepsLink: options.pastedLinks }) : MarkdownPaste,
     LinkOpen,
+    DiagramPress,
     Extension.create({
       name: "linkShortcut",
       addKeyboardShortcuts() {

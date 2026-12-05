@@ -189,6 +189,7 @@ export function MermaidBlockView({ node, updateAttributes, editor, getPos }: Rea
             <div
               ref={scopeRef}
               contentEditable={false}
+              // A press here stays out of the editor's mouse selection (diagram-press.ts), so a click opens the diagram larger.
               data-diagram-pane=""
               // The drawing is an image whose address is the whole SVG. Dragged, even a few pixels on a click, the browser
               // drops that address into the source as text, which breaks the diagram and holds the source open.

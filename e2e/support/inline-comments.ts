@@ -79,3 +79,33 @@ export async function selectAcross(scope: Locator, from: string, to: string) {
     [from, to] as const,
   );
 }
+
+/**
+ * Selects `words` inside `scope` the way a person does: presses the mouse at
+ * the left edge of their first letter and lets go at the right edge of their
+ * last. In the editor this is the selection prosemirror-view makes itself
+ * (from 1.43 it handles mouse selection, not the browser).
+ */
+export async function dragAcross(page: Page, scope: Locator, words: string) {
+  const ends = await scope.evaluate((root, text) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const at = (node as Text).data.indexOf(text);
+      if (at === -1) continue;
+      const letter = (offset: number) => {
+        const range = document.createRange();
+        range.setStart(node, offset);
+        range.setEnd(node, offset + 1);
+        return range.getBoundingClientRect();
+      };
+      const first = letter(at);
+      const last = letter(at + text.length - 1);
+      return { from: { x: first.left + 1, y: first.top + first.height / 2 }, to: { x: last.right - 1, y: last.top + last.height / 2 } };
+    }
+    throw new Error(`"${text}" is not in one text node`);
+  }, words);
+  await page.mouse.move(ends.from.x, ends.from.y);
+  await page.mouse.down();
+  await page.mouse.move(ends.to.x, ends.to.y, { steps: 8 });
+  await page.mouse.up();
+}
